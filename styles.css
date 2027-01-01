@@ -476,3 +476,20 @@ a{color:inherit}
   .qrprint .qrgrid{grid-template-columns:repeat(2, 1fr); gap:16px}
   .qrmini{break-inside:avoid; border:1px dashed #999}
 }
+
+/* ── ELF-919 실시간 전곡 검색: 모드 배지 · 로딩 · 더 보기 ── */
+.elf-mode{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 8px}
+.elf-badge{display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:800; letter-spacing:-.01em; padding:3px 9px; border-radius:999px; white-space:nowrap; line-height:1.45}
+.elf-badge .dot{width:7px; height:7px; border-radius:50%; background:currentColor; flex:none}
+.elf-badge.live{background:var(--green-bg); color:var(--green-ink)}
+.elf-badge.sample{background:var(--fill); color:var(--quiet)}
+.elf-badge.fallback{background:var(--amber-bg); color:var(--amber-ink)}
+.seg.kind{margin-top:6px}
+.enc-elf-row{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 8px}
+.enc-elf-row .elf-mode{margin:0}
+.enc-elf-row .seg.kind{flex:1; min-width:150px; margin-top:0}
+.search-loading{display:flex; align-items:center; gap:8px; padding:10px 4px; font-size:12.5px; font-weight:700; color:var(--quiet)}
+.spinner{width:14px; height:14px; border-radius:50%; border:2px solid var(--line); border-top-color:var(--amber); animation:spin .7s linear infinite; flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.search-note{font-size:11.5px; font-weight:700; color:var(--amber-ink); background:var(--amber-bg); border-radius:10px; padding:6px 9px; margin:2px 0 6px; line-height:1.45}
+.more-btn{margin-top:8px}

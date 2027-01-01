@@ -58,6 +58,8 @@
 ### 손님 신청 화면 (무로그인)
 - `?store=jones&table=3` (테이블 번호가 없으면 화면에서 테이블 선택)
 - **ELF-919 곡명/가수/곡번호 검색 → 신청**(닉네임 선택 · 키 조정 `-3 ~ +3` · 응원 메모) + **직접 입력 신청**
+- **실시간 ELF-919 전곡 검색(선택)**: `config.js` 의 `elfSearchUrl` 을 채우면 손님 QR·마스터 앵콜 검색이 **ELF-919 전곡**을 실시간으로 찾습니다 — 디바운스 300ms · 로딩 표시 · 5분 인메모리 캐시 · 한국/팝송/찬송가 구분 · `＋ 다음 곡 더 보기` 페이지네이션. 실패하면 샘플 1,553곡으로 자동 대체. (아래 3-1절)
+- **모드 배지**: `실시간 ELF-919 전곡 연결됨` / `샘플 1,553곡 모드` (실패 시 `실시간 연결 실패 — 샘플 1,553곡 모드`)
 - **`우리 테이블 대기 N / 3곡`** 배지 + 점 표시. 3곡이 꽉 차면
   `"한 테이블당 최대 3곡까지 대기할 수 있어요. 한 곡 부르신 뒤 다시 신청해 주세요!"` 안내와 함께 **신청 버튼 비활성**. 가창이 `완료`되면 즉시 1칸이 풀립니다.
 - 실시간 대기 순번 · **오늘 우리 테이블 N곡 / 내가 오늘 부른 M곡 / 내가 대기 중 K곡**
@@ -84,6 +86,18 @@
   - `window.ELF919_META` 에 모델·버전·곡 수·다음 주간 동기화일(`2027-01-04`)·동기화 정책 포함
 - 수집 스크립트는 이어받기(`data/.harvest_state.json`)를 지원하며 ELF 서버 연타를 막기 위해 요청 사이 0.4초 간격을 둡니다.
 
+### 3-1. 실시간 ELF-919 전곡 검색 (`supabase/functions/elf-search`)
+
+정적 1,553곡 샘플에는 `멈추지 말아요`처럼 수집 목록에 없는 곡이 안 나옵니다. 그래서 ELF-919 공식 수록곡 찾기(`m.elf.co.kr/dataroom/find_song.asp`, `GoodsModelCd=E919`)를 대신 불러 **JSON으로 돌려주는 Supabase Edge Function `elf-search`** 를 둡니다. (Deno 표준 `Deno.serve` · 추가 의존성 0개 · 타임아웃 10초 · CORS `*` · `OPTIONS 204`)
+
+- 소스: `supabase/functions/elf-search/index.ts` · 배포 안내: `supabase/functions/elf-search/README.md`
+- 요청: `?q=멈추지 말아요&key=title|singer|number&kind=0|3|9&page=1` → `{ ok, query, key, kind, page, count, has_next, songs:[{ elf_no, title, artist, genre, kind, default_key:"원키", update_ver }] }`
+- 배포 확인: `?ping=1` → `{ ok:true, ping:true }`
+- 연결: 함수 배포 후 **`config.js` 의 `elfSearchUrl`** 에 `https://nsmyphrgrxmpgsedvwvm.supabase.co/functions/v1/elf-search` 를 넣으면 즉시 실시간 전곡 검색이 우선 동작합니다. **비어 있으면 지금처럼 샘플 1,553곡 모드** 그대로입니다.
+- 검색 기준·구분: 손님 QR·마스터 앵콜 시트 모두 `곡명 / 가수 / 곡번호` × `한국 / 팝송 / 찬송가` (기본 곡명·한국) · 실시간 결과 10곡 단위 `＋ 다음 곡 더 보기`
+- 실패(타임아웃 504 · ELF 오류 502) 시 같은 검색어를 샘플 1,553곡에서 다시 찾아 보여 주고 배지를 `실시간 연결 실패 — 샘플 1,553곡 모드` 로 바꿉니다.
+- 검증: `python3 qa/verify_elf_parser.py` (실제 ELF 응답 HTML 대조 28건) · `python3 qa/verify_live_search.py` (모의 Edge Function으로 브라우저 38건 · 스크린샷 `verify_live_search.png`)
+
 ---
 
 ## 4. Supabase 실전 전환 (준비 완료)
@@ -108,9 +122,15 @@ live7080-web/
 ├─ tools/harvest_elf919.py     # ELF-919 수록곡 수집(이어받기)
 ├─ tools/upload_elf919.py      # Supabase songs_catalog 업로드(service_role은 환경변수로만)
 ├─ supabase/schema.sql         # 테이블·RLS·GRANT·트리거·뷰·기본 매장
+├─ supabase/functions/elf-search/index.ts   # 실시간 ELF-919 전곡 검색 Edge Function (Deno)
+├─ supabase/functions/elf-search/README.md  # 대시보드에서 클릭 몇 번으로 배포하는 안내
 ├─ docs/supabase-setup.md      # 실전 연결 단계별 안내
 ├─ qa/qa_live7080.py           # Playwright E2E QA (100개 검사)
 ├─ qa/qa_live7080_results.json # 최근 QA 결과
+├─ qa/verify_elf_parser.py     # elf-search 파싱 로직 ↔ 실제 ELF 응답 HTML 대조 검증
+├─ qa/verify_live_search.py    # 실시간 검색 연동 브라우저 검증 (모의 Edge Function)
+├─ qa/fixtures/                # 실제 ELF-919 응답 HTML (검증·모의 함수용)
+├─ verify_live_search.png      # 실시간 검색 검증 스크린샷 (멈추지 말아요 3곡 + 신청 완료)
 └─ screenshots/                # owner_admin · store_queue_stats · guest_qr_apply · stage_display_board
 ```
 
@@ -120,11 +140,13 @@ live7080-web/
 cd work/live7080-web
 python3 -m http.server 8899 --bind 127.0.0.1 &
 python3 qa/qa_live7080.py        # 결과: qa/qa_live7080_results.json
+python3 qa/verify_elf_parser.py  # elf-search 파싱 ↔ 실제 ELF HTML 대조 (28건)
+python3 qa/verify_live_search.py # 실시간 검색 연동 브라우저 검증 (모의 함수 · 자체 서버 8901 포트)
 ```
 
 검사 범위: 본사 관리자 / 사장님·마스터 / 손님 QR / 공평 순번 / 가창 집계 / 노래비 정산(3곡 10,000원) / 앵콜 우회 / 전광판 NOW·NEXT·2~8번·순백색 QR·실시간 동기화·ENCORE / 대기 3곡 제한(3곡 성공→4번째 차단→완료 후 재신청) / 일시 정지 차단 / 모바일 390px 넘침 0 / 콘솔 에러 0 / 금지어·비밀키 0.
 
 ## 7. 배포
 
-- 정적 파일만으로 동작 → **GitHub Pages** 루트에 그대로 올리면 됩니다 (`.nojekyll` 포함).
-- 아직 원격 저장소가 없어 로컬 git 커밋까지만 완료된 상태입니다. 새 저장소를 만든 뒤 푸시하고 Pages를 켜면 됩니다.
+- 정적 파일만으로 동작 → **GitHub Pages** (`gmaijjo-spec/Live7080` 저장소, `main`·`gh-pages` 같은 커밋) 에서 서빙 → **https://gmaijjo-spec.github.io/Live7080/**
+- 실시간 ELF-919 검색을 켜려면: `supabase/functions/elf-search/README.md` 대로 Edge Function `elf-search` 배포 → `config.js` 의 `elfSearchUrl` 에 함수 주소 입력 → `main`·`gh-pages` 푸시.

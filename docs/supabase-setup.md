@@ -66,10 +66,22 @@ window.LIVE7080_CONFIG = {
 - 전광판: `https://<Pages 주소>/?mode=board&store=jones` (TV/모니터에서 전체 화면)
 - 손님(anon)은 **활성 매장의 곡 DB 읽기 + 대기 신청(`status=waiting`, `is_encore=false`, `pay_status=postpaid`) + 대기열 읽기**만 가능합니다. 결제·정산·다른 매장 데이터는 RLS로 차단됩니다.
 
-## 6) 확인 체크리스트
+## 6) ELF-919 실시간 전곡 검색 (선택 — Edge Function `elf-search`)
+
+샘플 1,553곡 대신 **ELF-919 전곡**을 실시간으로 찾게 하려면 `supabase/functions/elf-search/` 의 함수를 배포합니다.
+
+1. Supabase 대시보드 → **Edge Functions** → **Deploy a new function** → **Via Editor** → 이름 `elf-search`
+2. `supabase/functions/elf-search/index.ts` 전체를 붙여넣기 → **Verify JWT 끄기(OFF)** → **Deploy**
+3. 확인: `https://nsmyphrgrxmpgsedvwvm.supabase.co/functions/v1/elf-search?ping=1` → `{ ok:true, ping:true }`
+4. `config.js` 의 `elfSearchUrl` 에 `https://nsmyphrgrxmpgsedvwvm.supabase.co/functions/v1/elf-search` 입력 → 새로고침
+
+자세한 순서·요청/응답 규격·오류 처리는 `supabase/functions/elf-search/README.md` 에 있습니다.
+
+## 7) 확인 체크리스트
 - [ ] `select count(*) from songs_catalog;` → 1553
 - [ ] 손님 화면에서 노래 3곡 신청 → 4번째는 트리거 오류 메시지와 함께 차단
 - [ ] 마스터 콘솔 `🔥 앵콜` → 3곡 꽉 찬 테이블에도 등록되고 `is_encore = true`
 - [ ] 사장님 `우리 가게 이용료` 화면에 다른 매장이 보이지 않음
 - [ ] 본사에서 `일시 정지` → 손님 화면 신청 버튼 비활성 · 전광판 정지 오버레이
 - [ ] `store_owner` 가 `stores.status`/`monthly_fee` 를 바꾸려 하면 트리거가 차단
+- [ ] (함수 배포 후) `config.js` 의 `elfSearchUrl` 설정 → 손님 검색에 `실시간 ELF-919 전곡 연결됨` 배지 · `멈추지 말아요` 3곡(75964 김목경 · 8313 무 당 · 13819 이현우) 표시

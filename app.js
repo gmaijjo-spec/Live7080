@@ -53,8 +53,10 @@
     demoState: null, month: '', statsPeriod: 'today', qrTable: '1',
     guest: null, guestStore: null, boardSlug: 'jones', boardSig: '', boardStore: null,
     encoreDraft: null, lastDone: null, toastAction: null, toastTimer: null,
-    consoleAsPlatform: false, scrollReset: false, _rendered: false, _qrCache: {}, _pollTimer: null
+    consoleAsPlatform: false, scrollReset: false, _rendered: false, _qrCache: {}, _pollTimer: null,
+    elfLiveState: '', elfCache: {}
   };
+  var ELF_LIVE = { TTL: 5 * 60 * 1000, DEBOUNCE: 300, CACHE_MAX: 150, CLIENT_TIMEOUT: 12000 };
 
   /* ───────────────────────────── 공통 유틸 ───────────────────────────── */
   function $(id) { return document.getElementById(id); }
@@ -116,6 +118,7 @@
 
   /* ───────────────────────────── 카탈로그 ───────────────────────────── */
   function catalog() { return S.catalogExtra && S.catalogExtra.length ? ELF_SONGS.concat(S.catalogExtra) : ELF_SONGS; }
+  function elfSampleCount() { return Number(ELF_META.count) || ELF_SONGS.length; }
   function catalogMeta() {
     var m = S.catalogMeta || {};
     return {
@@ -136,6 +139,88 @@
       if (ok) { out.push(s); if (out.length >= (limit || 40)) break; }
     }
     return out;
+  }
+
+  /* ─────────────────── ELF-919 실시간 전곡 검색 (Supabase Edge Function: elf-search) ───────────────────
+   * config.js 의 elfSearchUrl 이 비어 있으면 이 코드는 전혀 동작하지 않고 위 로컬 1,553곡 검색만 쓴다.
+   * 주소가 설정되면 → 디바운스 300ms + 로딩 표시 + 인메모리 캐시(5분)로 실시간 전곡 검색,
+   * 실패·타임아웃이면 같은 검색어를 샘플 1,553곡에서 다시 찾아 부드럽게 대체한다. */
+  function elfSearchUrl() { return String(CFG.elfSearchUrl || '').trim(); }
+  function elfLiveOn() { return !!elfSearchUrl(); }
+  function elfApiKey(field) { return field === 'artist' ? 'singer' : (field === 'no' ? 'number' : 'title'); }
+  function elfKindLabel(kind) { return kind === '3' ? '팝송' : kind === '9' ? '찬송가' : '한국'; }
+  function elfErr(msg) { var e = new Error(msg); e.userFacing = true; return e; }
+  function elfCacheKey(q, key, kind, page) { return [String(q || '').trim().toLowerCase(), key, kind, page].join('|'); }
+  function elfCacheGet(k) {
+    var c = S.elfCache[k]; if (!c) return null;
+    if (Date.now() - c.t > ELF_LIVE.TTL) { delete S.elfCache[k]; return null; }
+    return c.data;
+  }
+  function elfCacheSet(k, data) {
+    var keys = Object.keys(S.elfCache);
+    if (keys.length >= ELF_LIVE.CACHE_MAX) delete S.elfCache[keys[0]];
+    S.elfCache[k] = { t: Date.now(), data: data };
+  }
+  function elfKindSegHtml(kind, act) {
+    return '<div class="seg mini kind" role="group" aria-label="곡 구분">' + [['0', '한국'], ['3', '팝송'], ['9', '찬송가']].map(function (k) {
+      return '<button type="button" data-act="' + (act || 'g-kind') + '" data-kind="' + k[0] + '" aria-pressed="' + ((kind || '0') === k[0] ? 'true' : 'false') + '">' + k[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function elfModeBadgeHtml() {
+    var sample = '샘플 ' + num(elfSampleCount()) + '곡 모드';
+    if (!elfLiveOn()) return '<span class="elf-badge sample" id="elfModeBadge">' + sample + '</span>';
+    if (S.elfLiveState === 'fail') return '<span class="elf-badge fallback" id="elfModeBadge">실시간 연결 실패 — ' + sample + '</span>';
+    return '<span class="elf-badge live" id="elfModeBadge"><i class="dot" aria-hidden="true"></i>실시간 ELF-919 전곡 연결됨</span>';
+  }
+  function searchCatalogKind(q, field, limit, kind) {
+    var label = elfKindLabel(kind);
+    q = String(q || '').trim().toLowerCase();
+    if (!q) return [];
+    var out = [], cat = catalog();
+    for (var i = 0; i < cat.length; i++) {
+      var s = cat[i]; if (String(s.kind || '한국') !== label) continue;
+      var ok = false;
+      if (field === 'no') ok = String(s.elf_no).toLowerCase().indexOf(q) === 0;
+      else if (field === 'artist') ok = String(s.artist).toLowerCase().indexOf(q) >= 0;
+      else ok = String(s.title).toLowerCase().indexOf(q) >= 0;
+      if (ok) { out.push(s); if (out.length >= (limit || 40)) break; }
+    }
+    return out;
+  }
+  async function elfSearchFetch(q, field, kind, page) {
+    var base = elfSearchUrl();
+    if (!base) throw elfErr('실시간 검색 주소가 설정되지 않았어요.');
+    var key = elfApiKey(field);
+    var kd = (kind === '3' || kind === '9') ? kind : '0';
+    var pg = Math.max(1, Number(page) || 1);
+    var ck = elfCacheKey(q, key, kd, pg);
+    var hit = elfCacheGet(ck);
+    if (hit) return hit;
+    var url = base + (base.indexOf('?') >= 0 ? '&' : '?') + 'q=' + encodeURIComponent(q) + '&key=' + key + '&kind=' + kd + '&page=' + pg;
+    var ctl = null, timer = null;
+    try {
+      if (typeof AbortController === 'function') { ctl = new AbortController(); timer = setTimeout(function () { try { ctl.abort(); } catch (e) { } }, ELF_LIVE.CLIENT_TIMEOUT); }
+      var res = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' }, signal: ctl ? ctl.signal : undefined });
+      var body = null; try { body = await res.json(); } catch (e2) { body = null; }
+      if (!body) throw elfErr('실시간 검색 응답을 읽지 못했어요. (HTTP ' + res.status + ')');
+      if (!res.ok || body.ok !== true) throw elfErr(body.error || ('실시간 검색 오류 (HTTP ' + res.status + ')'));
+      var data = {
+        songs: Array.isArray(body.songs) ? body.songs : [],
+        count: Number(body.count) || 0,
+        has_next: !!body.has_next,
+        page: Number(body.page) || pg,
+        query: body.query != null ? String(body.query) : q,
+        kind: String(body.kind != null ? body.kind : kd)
+      };
+      elfCacheSet(ck, data);
+      return data;
+    } catch (err) {
+      if (err && err.userFacing) throw err;
+      if (err && err.name === 'AbortError') throw elfErr('실시간 검색 응답이 12초 안에 오지 않았어요.');
+      throw elfErr('실시간 검색 서버에 연결하지 못했어요.');
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   /* ───────────────────────────── 데모 데이터 ───────────────────────────── */
@@ -510,6 +595,10 @@
       g = 'g_' + Math.random().toString(36).slice(2, 10); localStorage.setItem(LS.GUEST_ID, g); return g;
     } catch (e) { return 'g_local'; }
   }
+  function newGuestState(slug, table) {
+    // kind: 0 한국 · 3 팝송 · 9 찬송가 (실시간 ELF-919 검색에서만 사용)
+    return { slug: slug, table: table ? String(table) : '', guestId: guestId(), field: 'title', q: '', results: null, kind: '0', loading: false, live: false, hasNext: false, page: 1, error: '', moreLoading: false, seq: 0 };
+  }
 
   async function boot() {
     S.month = monthOf(new Date());
@@ -530,7 +619,7 @@
       S.view = 'guest'; S.guestSlug = query('store'); S.guestTable = query('table') || '';
       if (S.mode === 'demo') { refreshDemo(); S.guestStore = storeBySlug(S.guestSlug); }
       else { await initSupaPublicOnly(); await supaLoadPublic(S.guestSlug); S.guestStore = storeBySlug(S.guestSlug); }
-      S.guest = { slug: S.guestSlug, table: S.guestTable ? String(S.guestTable) : '', guestId: guestId(), field: 'title', q: '', results: null, kind: 'all' };
+      S.guest = newGuestState(S.guestSlug, S.guestTable);
       S.ready = true; render(); startPoll(); return;
     }
     if (S.mode === 'supa') { await initSupa(); return; }
@@ -1028,14 +1117,20 @@
     var q = g.q.trim(), res = g.results;
     var blocked = !store || !g.table || store.status !== 'active' || guestPending(store, g.table) >= maxPending(store);
     if (!q) return g.field === 'no' ? '<div class="fld-note" style="padding:6px 2px">ELF-919 반주기 곡번호(숫자)를 입력하세요.</div>' : (q.length === 0 && g.field !== 'no' ? '<div class="fld-note" style="padding:6px 2px">노래 제목·가수 이름을 2글자 이상 입력하거나, 곡번호를 넣어 보세요.</div>' : '');
+    if (g.loading) return '<div class="search-loading" id="gLoading"><span class="spinner" aria-hidden="true"></span>실시간 ELF-919 전곡에서 찾는 중…</div>';
     if (!res) return '<div class="fld-note" style="padding:6px 2px">검색 중…</div>';
-    if (!res.length) return '<div class="empty sm">‘' + esc(q) + '’ 검색 결과가 없어요. <b>직접 입력 신청</b>으로 접수해 주세요.</div>';
-    var rows = res.slice(0, 20).map(function (s, i) {
+    var fallbackNote = g.error ? '<div class="search-note">실시간 연결이 지연돼 샘플 ' + num(elfSampleCount()) + '곡에서 찾았어요.</div>' : '';
+    if (!res.length) return fallbackNote + '<div class="empty sm">‘' + esc(q) + '’ 검색 결과가 없어요. <b>직접 입력 신청</b>으로 접수해 주세요.</div>';
+    var rows = res.slice(0, g.live ? 200 : 20).map(function (s, i) {
       return '<button type="button" class="res" data-act="g-pick" data-idx="' + i + '"' + (blocked ? ' disabled' : '') + '><span class="res-no">' + esc(s.elf_no) + '</span>' +
         '<span class="res-main"><span class="res-title">' + esc(s.title) + '</span><span class="res-artist">' + esc(s.artist) + ' · ' + esc(s.genre || s.kind || '') + '</span></span>' +
         '<span class="res-go">' + (blocked ? '신청 불가' : '신청 ›') + '</span></button>';
     }).join('');
-    return '<div class="fld-note" style="padding:2px 2px 0">' + res.length + '곡 찾았어요' + (blocked ? ' · 지금은 신청할 수 없어요' : ' · 곡을 누르면 신청서가 열려요') + '</div>' + rows;
+    var head = g.live
+      ? '실시간 ELF-919 · ' + elfKindLabel(g.kind) + ' · ' + res.length + '곡' + (g.hasNext ? ' (더 있음)' : '')
+      : res.length + '곡 찾았어요';
+    var more = (g.live && g.hasNext) ? '<button type="button" class="btn ghost wide sm more-btn" data-act="g-more" id="gMoreBtn"' + (g.moreLoading ? ' disabled' : '') + '>' + (g.moreLoading ? '불러오는 중…' : '＋ 다음 곡 더 보기') + '</button>' : '';
+    return fallbackNote + '<div class="fld-note" style="padding:2px 2px 0">' + head + (blocked ? ' · 지금은 신청할 수 없어요' : ' · 곡을 누르면 신청서가 열려요') + '</div>' + rows + more;
   }
   function renderGuest(app) {
     var store = S.guestStore, g = S.guest;
@@ -1049,6 +1144,7 @@
       return '<button type="button" data-act="g-field" data-field="' + f[0] + '" aria-pressed="' + (g.field === f[0] ? 'true' : 'false') + '">' + f[1] + '</button>';
     }).join('');
     var placeholder = g.field === 'no' ? 'ELF-919 곡번호 (예: 235)' : g.field === 'artist' ? '가수 이름 (예: 이문세)' : '노래 제목 (예: 가로수)';
+    var liveOn = elfLiveOn();
     app.innerHTML = demoBarHtml() +
       '<header class="hd"><div class="hd-in"><div class="brand"><span class="logo">7080</span><span class="bt">' + esc(name) + '</span>' + (S.mode === 'demo' ? '<span class="demo-pill">데모</span>' : '') + '</div>' +
       '<div class="hd-r"><span class="role-badge rb-guest" id="guestTableBadge">' + (g.table ? g.table + '번 테이블' : '테이블 선택') + '</span>' +
@@ -1056,8 +1152,10 @@
       '<div class="hd-sub">📱 앱 설치·회원가입 없이 QR 하나로 노래 신청 — <b>라이브7080</b></div></header>' +
       '<main class="wrap" id="guestMain">' +
       '<div id="guestStatus">' + guestLiveHtml().split('<div class="stats"')[0] + '</div>' +
-      '<div class="card" id="guestSearchCard"><div class="ct">🎤 ELF-919 노래 신청 <span class="grow"></span><span class="cnt">수록곡 ' + num(catalog().length) + '곡</span></div>' +
+      '<div class="card" id="guestSearchCard"><div class="ct">🎤 ELF-919 노래 신청 <span class="grow"></span><span class="cnt">' + (liveOn ? 'ELF-919 전곡' : '수록곡 ' + num(catalog().length) + '곡') + '</span></div>' +
+      '<div class="elf-mode" id="gElfMode">' + elfModeBadgeHtml() + '</div>' +
       '<div class="seg mini" role="group" aria-label="검색 기준">' + fieldSeg + '</div>' +
+      (liveOn ? elfKindSegHtml(g.kind, 'g-kind') : '') +
       '<div class="fld" style="margin-top:8px;margin-bottom:8px"><input id="gQ" type="search" placeholder="' + placeholder + '" autocomplete="off"></div>' +
       '<button class="btn ghost wide sm" type="button" data-act="g-direct-open" id="gDirectBtn"' + (guestRequestBlocked() ? ' disabled' : '') + '>✏️ 직접 입력 신청 (ELF-919에 없는 곡)</button>' +
       '<div class="reslist" id="gResults">' + guestResultsHtml() + '</div></div>' +
@@ -1067,18 +1165,75 @@
     var q = $('gQ');
     if (q) {
       q.value = g.q || '';
-      q.addEventListener('input', function () { g.q = q.value; g.results = queryGuestCatalog(); updateGuestResults(); });
-      q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); g.results = queryGuestCatalog(); updateGuestResults(); } });
+      q.addEventListener('input', function () { g.q = q.value; guestSearchNow(false); });
+      q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); g.q = q.value; guestSearchNow(true); } });
     }
   }
-  function queryGuestCatalog() {
-    var g = S.guest; var q = String(g.q || '').trim(); if (!q) return null;
-    if (g.field !== 'no' && q.length < 2) return null;
-    return searchCatalog(q, g.field, 30);
+  /* 손님 QR 검색 — elfSearchUrl 이 없으면 예전처럼 즉시 로컬 검색, 있으면 디바운스 300ms + 로딩으로 실시간 호출 */
+  function guestSearchNow(immediate) {
+    var g = S.guest; if (!g) return;
+    var q = String(g.q || '').trim();
+    clearTimeout(g._timer);
+    g.seq = (g.seq || 0) + 1; g.moreLoading = false;
+    if (!q || (g.field !== 'no' && q.length < 2)) {
+      g.results = null; g.loading = false; g.live = false; g.hasNext = false; g.page = 1; g.error = '';
+      updateGuestResults(); return;
+    }
+    if (!elfLiveOn()) {
+      g.results = searchCatalog(q, g.field, 30); g.loading = false; g.live = false; g.hasNext = false; g.page = 1; g.error = '';
+      updateGuestResults(); return;
+    }
+    var seq = g.seq;
+    g.loading = true; g.live = false; g.hasNext = false; g.page = 1; g.error = ''; g.results = null;
+    updateGuestResults();
+    var run = function () { guestRunLive(q, seq); };
+    if (immediate) run(); else g._timer = setTimeout(run, ELF_LIVE.DEBOUNCE);
+  }
+  function guestRunLive(q, seq) {
+    var g = S.guest; if (!g || g.seq !== seq) return;
+    var field = g.field, kind = g.kind || '0';
+    elfSearchFetch(q, field, kind, 1).then(function (data) {
+      if (!S.guest || S.guest.seq !== seq) return;
+      var g2 = S.guest;
+      g2.loading = false; g2.live = true; g2.error = ''; g2.page = 1;
+      g2.results = data.songs || []; g2.hasNext = !!data.has_next;
+      S.elfLiveState = 'ok';
+      updateGuestResults();
+    }, function (err) {
+      if (!S.guest || S.guest.seq !== seq) return;
+      var g2 = S.guest;
+      g2.loading = false; g2.live = false; g2.hasNext = false; g2.page = 1;
+      g2.error = (err && err.message) ? err.message : '실시간 검색에 연결하지 못했어요.';
+      S.elfLiveState = 'fail';
+      g2.results = searchCatalogKind(q, field, 30, kind);
+      updateGuestResults();
+    });
+  }
+  function guestLoadMore() {
+    var g = S.guest; if (!g || !g.live || !g.hasNext || g.loading || g.moreLoading) return;
+    var q = String(g.q || '').trim(); if (!q) return;
+    var seq = g.seq, nextPage = (g.page || 1) + 1;
+    g.moreLoading = true; updateGuestResults();
+    elfSearchFetch(q, g.field, g.kind || '0', nextPage).then(function (data) {
+      if (!S.guest || S.guest.seq !== seq) return;
+      var g2 = S.guest; g2.moreLoading = false; g2.page = nextPage;
+      var list = g2.results || (g2.results = []); var have = {}, added = 0;
+      list.forEach(function (s) { have[String(s.elf_no)] = 1; });
+      (data.songs || []).forEach(function (s) { if (!have[String(s.elf_no)]) { list.push(s); have[String(s.elf_no)] = 1; added++; } });
+      g2.hasNext = !!data.has_next; S.elfLiveState = 'ok';
+      updateGuestResults();
+      if (!added && !g2.hasNext) toast('더 불러올 곡이 없어요 — 여기까지예요.');
+    }, function (err) {
+      if (!S.guest || S.guest.seq !== seq) return;
+      S.guest.moreLoading = false;
+      toast('다음 곡을 불러오지 못했어요 — ' + esc((err && err.message) || ''));
+      updateGuestResults();
+    });
   }
   function updateGuestResults() {
     var box = $('gResults'); if (box) box.innerHTML = guestResultsHtml();
     var db = $('gDirectBtn'); if (db) db.disabled = guestRequestBlocked();
+    var row = $('gElfMode'); if (row) row.innerHTML = elfModeBadgeHtml();
   }
   function guestRequestBlocked() {
     var store = S.guestStore, g = S.guest; if (!store) return true;
@@ -1276,7 +1431,7 @@
     if (ds.role === 'guest') {
       S.view = 'guest'; S.guestSlug = ds.store || 'jones'; S.guestTable = ds.table || '';
       S.guestStore = storeBySlug(S.guestSlug);
-      S.guest = { slug: S.guestSlug, table: S.guestTable ? String(S.guestTable) : '', guestId: guestId(), field: 'title', q: '', results: null };
+      S.guest = newGuestState(S.guestSlug, S.guestTable);
       try { var u = new URL(location.href); u.search = '?store=' + encodeURIComponent(S.guestSlug) + (S.guestTable ? '&table=' + encodeURIComponent(S.guestTable) : ''); history.pushState(null, '', u.pathname + u.search); } catch (e) { }
       S.scrollReset = true; render(); startPoll(); return;
     }
@@ -1381,7 +1536,7 @@
     if (from === 'done' && S.lastDone) { var ld = findReq(S.lastDone.id); if (ld) recent = ld; else recent = S.lastDone; }
     var table = base ? String(base.table_no) : '1';
     var nick = base ? (base.nickname || '손님') : '손님';
-    S.encoreDraft = { store_id: store.id, table: table, nickname: nick, song: null, query: '', field: 'title', results: null, recent: recent ? { elf_no: recent.elf_no, title: recent.title, artist: recent.artist || '', table_no: base ? base.table_no : table, nickname: base ? base.nickname : nick } : null };
+    S.encoreDraft = { store_id: store.id, table: table, nickname: nick, song: null, query: '', field: 'title', kind: '0', results: null, loading: false, live: false, hasNext: false, page: 1, error: '', moreLoading: false, seq: 0, recent: recent ? { elf_no: recent.elf_no, title: recent.title, artist: recent.artist || '', table_no: base ? base.table_no : table, nickname: base ? base.nickname : nick } : null };
     drawEncoreSheet();
   }
   function drawEncoreSheet() {
@@ -1400,6 +1555,7 @@
       '<div class="err" id="encErr" hidden></div>' +
       recentBtn +
       '<div class="divider"></div><div class="fld-note" style="margin-bottom:6px"><b style="color:var(--text)">또는 ELF-919에서 곡 찾기</b> — 번호·곡명·가수로 검색</div>' +
+      '<div class="enc-elf-row"><div class="elf-mode" id="encElfMode">' + elfModeBadgeHtml() + '</div>' + (elfLiveOn() ? elfKindSegHtml(d.kind, 'enc-kind') : '') + '</div>' +
       '<div class="seg mini" role="group">' + fieldSeg + '</div>' +
       '<div class="fld" style="margin-top:8px;margin-bottom:6px"><input id="encQ" type="search" placeholder="ELF-919 번호 / 곡명 / 가수" autocomplete="off"></div>' +
       '<div class="reslist" id="encResults"></div>' + sel +
@@ -1410,18 +1566,77 @@
       '<button type="button" class="btn primary xl" style="flex:1" data-act="encore-submit" data-where="next">⏭ 다음 1순위 (NEXT)</button></div>');
     var q = $('encQ');
     if (q) {
-      q.addEventListener('input', function () { d.query = q.value; d.results = d.query.trim() ? searchCatalog(d.query, d.field, 12) : null; drawEncoreResults(); });
-      q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); d.query = q.value; d.results = searchCatalog(d.query, d.field, 12); drawEncoreResults(); } });
+      q.addEventListener('input', function () { d.query = q.value; encoreSearchNow(false); });
+      q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); d.query = q.value; encoreSearchNow(true); } });
     }
+  }
+  /* 마스터 앵콜·대리 검색 — elfSearchUrl 이 없으면 예전처럼 즉시 로컬 검색, 있으면 실시간 호출 + 실패 시 로컬 대체 */
+  function drawEncoreBadge() { var el = $('encElfMode'); if (el) el.innerHTML = elfModeBadgeHtml(); }
+  function encoreSearchNow(immediate) {
+    var d = S.encoreDraft; if (!d) return;
+    var q = String(d.query || '').trim();
+    clearTimeout(d._timer);
+    d.seq = (d.seq || 0) + 1; d.moreLoading = false;
+    if (!q) { d.results = null; d.loading = false; d.live = false; d.hasNext = false; d.page = 1; d.error = ''; drawEncoreResults(); return; }
+    if (!elfLiveOn()) {
+      d.results = searchCatalog(q, d.field, 12); d.loading = false; d.live = false; d.hasNext = false; d.page = 1; d.error = '';
+      drawEncoreResults(); return;
+    }
+    var seq = d.seq;
+    d.loading = true; d.live = false; d.hasNext = false; d.page = 1; d.error = ''; d.results = null;
+    drawEncoreResults();
+    var run = function () { encoreRunLive(q, seq); };
+    if (immediate) run(); else d._timer = setTimeout(run, ELF_LIVE.DEBOUNCE);
+  }
+  function encoreRunLive(q, seq) {
+    var d = S.encoreDraft; if (!d || d.seq !== seq) return;
+    var field = d.field, kind = d.kind || '0';
+    elfSearchFetch(q, field, kind, 1).then(function (data) {
+      if (!S.encoreDraft || S.encoreDraft.seq !== seq) return;
+      var d2 = S.encoreDraft; d2.loading = false; d2.live = true; d2.error = ''; d2.page = 1;
+      d2.results = data.songs || []; d2.hasNext = !!data.has_next;
+      S.elfLiveState = 'ok'; drawEncoreBadge(); drawEncoreResults();
+    }, function (err) {
+      if (!S.encoreDraft || S.encoreDraft.seq !== seq) return;
+      var d2 = S.encoreDraft; d2.loading = false; d2.live = false; d2.hasNext = false; d2.page = 1;
+      d2.error = (err && err.message) ? err.message : '실시간 검색에 연결하지 못했어요.';
+      S.elfLiveState = 'fail';
+      d2.results = searchCatalogKind(q, field, 12, kind);
+      drawEncoreBadge(); drawEncoreResults();
+    });
+  }
+  function encoreLoadMore() {
+    var d = S.encoreDraft; if (!d || !d.live || !d.hasNext || d.loading || d.moreLoading) return;
+    var q = String(d.query || '').trim(); if (!q) return;
+    var seq = d.seq, nextPage = (d.page || 1) + 1;
+    d.moreLoading = true; drawEncoreResults();
+    elfSearchFetch(q, d.field, d.kind || '0', nextPage).then(function (data) {
+      if (!S.encoreDraft || S.encoreDraft.seq !== seq) return;
+      var d2 = S.encoreDraft; d2.moreLoading = false; d2.page = nextPage;
+      var list = d2.results || (d2.results = []); var have = {}, added = 0;
+      list.forEach(function (s) { have[String(s.elf_no)] = 1; });
+      (data.songs || []).forEach(function (s) { if (!have[String(s.elf_no)]) { list.push(s); have[String(s.elf_no)] = 1; added++; } });
+      d2.hasNext = !!data.has_next; S.elfLiveState = 'ok';
+      drawEncoreBadge(); drawEncoreResults();
+      if (!added && !d2.hasNext) toast('더 불러올 곡이 없어요 — 여기까지예요.');
+    }, function (err) {
+      if (!S.encoreDraft || S.encoreDraft.seq !== seq) return;
+      S.encoreDraft.moreLoading = false;
+      toast('다음 곡을 불러오지 못했어요 — ' + esc((err && err.message) || ''));
+      drawEncoreResults();
+    });
   }
   function drawEncoreResults() {
     var d = S.encoreDraft, box = $('encResults'); if (!d || !box) return;
     if (!d.query || !d.query.trim()) { box.innerHTML = ''; return; }
+    if (d.loading) { box.innerHTML = '<div class="search-loading" id="encLoading"><span class="spinner" aria-hidden="true"></span>실시간 ELF-919 전곡에서 찾는 중…</div>'; return; }
     if (!d.results) { box.innerHTML = ''; return; }
-    if (!d.results.length) { box.innerHTML = '<div class="empty sm">검색 결과가 없어요. 아래 직접 입력으로 넣어 주세요.</div>'; return; }
-    box.innerHTML = d.results.map(function (s, i) {
+    var note = d.error ? '<div class="search-note">실시간 연결이 지연돼 샘플 ' + num(elfSampleCount()) + '곡에서 찾았어요.</div>' : '';
+    if (!d.results.length) { box.innerHTML = note + '<div class="empty sm">검색 결과가 없어요. 아래 직접 입력으로 넣어 주세요.</div>'; return; }
+    var more = (d.live && d.hasNext) ? '<button type="button" class="btn ghost wide sm more-btn" data-act="enc-more" id="encMoreBtn"' + (d.moreLoading ? ' disabled' : '') + '>' + (d.moreLoading ? '불러오는 중…' : '＋ 다음 곡 더 보기') + '</button>' : '';
+    box.innerHTML = note + d.results.map(function (s, i) {
       return '<button type="button" class="res" data-act="enc-pick" data-idx="' + i + '"><span class="res-no">' + esc(s.elf_no) + '</span><span class="res-main"><span class="res-title">' + esc(s.title) + '</span><span class="res-artist">' + esc(s.artist) + ' · ' + esc(s.genre || '') + '</span></span><span class="res-go">선택 ›</span></button>';
-    }).join('');
+    }).join('') + more;
   }
   function readEncoreTarget() {
     var d = S.encoreDraft; d.table = val('enc-table') || d.table; d.nickname = val('enc-nick') || '손님';
@@ -1657,9 +1872,15 @@
       case 'encore-again': actEncoreAgain(); return;
       case 'enc-field': {
         var d0 = S.encoreDraft; if (!d0) return; readEncoreTarget();
-        d0.field = ds.field; d0.results = d0.query.trim() ? searchCatalog(d0.query, d0.field, 12) : null;
-        drawEncoreSheet(); var q0 = $('encQ'); if (q0) { q0.value = d0.query; q0.focus(); } drawEncoreResults(); return;
+        d0.field = ds.field; d0.results = null; d0.loading = false; d0.error = ''; d0.hasNext = false; d0.page = 1;
+        drawEncoreSheet(); var q0 = $('encQ'); if (q0) { q0.value = d0.query; q0.focus(); } encoreSearchNow(true); return;
       }
+      case 'enc-kind': {
+        var dk = S.encoreDraft; if (!dk) return; readEncoreTarget();
+        dk.kind = ds.kind; dk.results = null; dk.loading = false; dk.error = ''; dk.hasNext = false; dk.page = 1;
+        drawEncoreSheet(); var qk = $('encQ'); if (qk) { qk.value = dk.query; qk.focus(); } encoreSearchNow(true); return;
+      }
+      case 'enc-more': encoreLoadMore(); return;
       case 'enc-pick': {
         var d1 = S.encoreDraft; if (!d1 || !d1.results) return; readEncoreTarget();
         var idx = parseInt(ds.idx, 10); if (!d1.results[idx]) return;
@@ -1681,7 +1902,9 @@
         try { history.pushState(null, '', location.pathname); } catch (er) { }
         S.scrollReset = true; render(); return;
       }
-      case 'g-field': S.guest.field = ds.field; S.guest.results = queryGuestCatalog(); render(); var gq = $('gQ'); if (gq) { gq.focus(); } return;
+      case 'g-field': S.guest.field = ds.field; S.guest.results = null; S.guest.loading = false; S.guest.live = false; render(); var gq = $('gQ'); if (gq) { gq.focus(); } guestSearchNow(false); return;
+      case 'g-kind': S.guest.kind = ds.kind; S.guest.results = null; S.guest.loading = false; S.guest.live = false; render(); var gqk = $('gQ'); if (gqk) { gqk.focus(); } guestSearchNow(false); return;
+      case 'g-more': guestLoadMore(); return;
       case 'g-table': {
         S.guest.table = String(ds.table);
         try { var u2 = new URL(location.href); u2.searchParams.set('table', S.guest.table); history.replaceState(null, '', u2.pathname + u2.search); } catch (er) { }
@@ -1714,7 +1937,7 @@
     if (hasStore && S.view !== 'guest') {
       S.view = 'guest'; S.guestSlug = query('store'); S.guestTable = query('table') || '';
       S.guestStore = storeBySlug(S.guestSlug);
-      S.guest = { slug: S.guestSlug, table: S.guestTable, guestId: guestId(), field: 'title', q: '', results: null };
+      S.guest = newGuestState(S.guestSlug, S.guestTable);
       render(); startPoll();
     } else if (!hasStore && query('mode') !== 'board' && S.view === 'guest') {
       S.view = 'app'; S.role = 'platform_owner'; S.storeId = null; S.tab = 'stores'; render();
