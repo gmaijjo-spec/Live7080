@@ -1,0 +1,82 @@
+{
+  "url": "https://gmaijjo-spec.github.io/Live7080/?store=jones&table=3",
+  "results": [
+    {
+      "name": "라이브 config.js elfSearchUrl = 실제 배포 주소",
+      "ok": true,
+      "detail": "https://nsmyphrgrxmpgsedvwvm.supabase.co/functions/v1/elf-search"
+    },
+    {
+      "name": "초록 배지 '실시간 ELF-919 전곡 연결됨'",
+      "ok": true,
+      "detail": "실시간 ELF-919 전곡 연결됨"
+    },
+    {
+      "name": "배지 클래스 elf-badge live",
+      "ok": true,
+      "detail": "elf-badge live"
+    },
+    {
+      "name": "손님 카드 수록곡 표기 ELF-919 전곡",
+      "ok": true,
+      "detail": "ELF-919 전곡"
+    },
+    {
+      "name": "'멈추지 말아요' 실시간 검색 → 3곡 (75964 · 8313 · 13819)",
+      "ok": true,
+      "detail": [
+        "75964",
+        "8313",
+        "13819"
+      ]
+    },
+    {
+      "name": "3곡 김목경 / 무 당 / 이현우 · 곡번호·곡명·가수 일치",
+      "ok": true,
+      "detail": [
+        "75964 멈추지 말아요 김목경 · 7080 신청 ›",
+        "8313 멈추지 말아요 무 당 · 7080 신청 ›",
+        "13819 멈추지 말아요 이현우 · 7080 신청 ›"
+      ]
+    },
+    {
+      "name": "결과 머리말 '실시간 ELF-919 · 한국 · 3곡'",
+      "ok": true,
+      "detail": "실시간 ELF-919 · 한국 · 3곡 · 곡을 누르면 신청서가 열려요"
+    },
+    {
+      "name": "Supabase elf-search 실제 호출 HTTP 200",
+      "ok": true,
+      "detail": [
+        {
+          "url": "https://nsmyphrgrxmpgsedvwvm.supabase.co/functions/v1/elf-search?q=%EB%A9%88%EC%B6%94%EC%A7%80%20%EB%A7%90%EC%95%84%EC%9A%94&key=title&kind=0&page=1",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "name": "배지가 fallback 이 아님 (실시간 연결 유지)",
+      "ok": true,
+      "detail": "실시간 ELF-919 전곡 연결됨"
+    },
+    {
+      "name": "스크린샷 live_elf_realtime.png 저장 (>10KB)",
+      "ok": true,
+      "detail": 262932
+    },
+    {
+      "name": "콘솔 JS 오류 0건",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "js_errors": [],
+  "fn_hits": [
+    {
+      "url": "https://nsmyphrgrxmpgsedvwvm.supabase.co/functions/v1/elf-search?q=%EB%A9%88%EC%B6%94%EC%A7%80%20%EB%A7%90%EC%95%84%EC%9A%94&key=title&kind=0&page=1",
+      "status": 200
+    }
+  ],
+  "screenshot": "/workspace/work/live7080-web/live_elf_realtime.png",
+  "all_pass": true
+}
