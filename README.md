@@ -1,7 +1,7 @@
 # 🎤 라이브7080 음악신청 관리 플랫폼 (`live7080-web`)
 
 라이브 7080 카페(1호점 **존스뮤직라이브카페**)의 신청곡 접수·무대 진행·가창 집계·노래비 정산을 위한 **독립 웹(B2B2C)** 입니다.
-검증된 `JDrum-admin` 공식(**GitHub Pages + Supabase + RLS + `?demo=1` 체험 모드**)을 그대로 복제했고, Supabase 설정 전에는 **자동으로 체험(데모) 모드**로 열립니다.
+검증된 `JDrum-admin` 공식(**GitHub Pages + Supabase + RLS + `?demo=1` 체험 모드**)을 그대로 복제했습니다. **2027-01-02 실전 Supabase(Jdrum 프로젝트 `nsmyphrgrxmpgsedvwvm`)에 연결 완료** — `./` 는 로그인 화면으로 열리고, `?demo=1` 은 실 DB와 분리된 체험 모드입니다.
 
 ---
 
@@ -12,11 +12,11 @@
 | **본사 관리자** (`platform_owner`) | `./` | 입점 협력사 관리 · 정산·요금 · ELF-919 공통 곡 DB |
 | **협력사 매장** (`store_owner` / `staff`=마스터) | `./` → 역할 선택 | 진행 콘솔 · 가창 집계 · 테이블 정산 · 순백색 QR · 이용료 · 설정 |
 | **손님 신청** (`guest`, 무로그인) | `./?store=jones&table=3` | 앱 설치·회원가입 0 — ELF-919 검색·신청 · 대기 순번 · 내 가창 횟수 |
-| **손님 멤버십 QR** (테이블 1~6) | `./?store=jones-live-cafe&table=1` ~ `6` | 상단 `📍 존스뮤직라이브카페 · N번 테이블` 배지 · **존스라이브 멤버십 등록**(이름+전화번호) · **🎧 내 노래 보관함** ↔ 🎤 노래 신청 |
+| **손님 멤버십 QR** (테이블 1~10) | `./?store=jones-live-cafe&table=1` ~ `10` | 상단 `📍 존스뮤직라이브카페 · N번 테이블` 배지 · **존스라이브 멤버십 등록**(이름+전화번호) · **🎧 내 노래 보관함** ↔ 🎤 노래 신청 |
 | **📺 무대 전광판** (TV 16:9) | `./?mode=board&store=jones` | NOW / NEXT / 대기 2~8번 / 순백색 QR — 고대비 다크 |
 | **체험(데모) 강제** | `./?demo=1` | 실전 DB가 연결돼 있어도 DB를 건드리지 않고 데모로 엽니다 (`?demo=0` 복귀) |
 
-> Supabase가 아직 연결되지 않았을 때(`config.js` 빈 값)는 어떤 주소든 **자동 데모 모드**로 동작합니다.
+> `config.js` 에 Jdrum 프로젝트 공개 키가 연결되어 있어 `./` 는 **실전 로그인 모드**입니다. 체험(데모)은 주소에 `?demo=1` 을 붙이거나 로그인 화면의 `체험(데모) 모드로 둘러보기` 를 누릅니다. (`config.js` 를 비우면 자동 데모 모드)
 
 ---
 
@@ -57,7 +57,7 @@
 - **⚙️ 매장 설정**: 공평 순번 ON/OFF · **테이블당 최대 대기 곡 수(1~5곡, 기본 3곡)** · 노래비 기준 · 매장 정보
 
 ### 손님 신청 화면 (무로그인)
-- `?store=jones&table=3` (테이블 번호가 없으면 화면에서 테이블 선택) · 멤버십 QR 은 `?store=jones-live-cafe&table=1~6` — 상단 배지 `📍 존스뮤직라이브카페 · N번 테이블`
+- `?store=jones&table=3` (테이블 번호가 없으면 화면에서 테이블 선택) · 멤버십 QR 은 `?store=jones-live-cafe&table=1~10` — 상단 배지 `📍 존스뮤직라이브카페 · N번 테이블`
 - 상단 `🎤 노래 신청 / 🎧 내 노래 보관함` 전환 탭 — 보관함은 **존스라이브 멤버십 등록**(이름+전화번호, PIN 없음)
 - **ELF-919 곡명/가수/곡번호 검색 → 신청**(닉네임 선택 · 키 조정 `-3 ~ +3` · 응원 메모) + **직접 입력 신청**
 - **실시간 ELF-919 전곡 검색(선택)**: `config.js` 의 `elfSearchUrl` 을 채우면 손님 QR·마스터 앵콜 검색이 **ELF-919 전곡**을 실시간으로 찾습니다 — 디바운스 300ms · 로딩 표시 · 5분 인메모리 캐시 · 한국/팝송/찬송가 구분 · `＋ 다음 곡 더 보기` 페이지네이션. 실패하면 샘플 1,553곡으로 자동 대체. (아래 3-1절)
@@ -85,9 +85,9 @@
 - **현황판**: 요약 지표 4개(등록 멤버 수 · 이번 달 방문 · 보관된 MP3·영상 · VIP·단골 수) · 검색(이름·전화번호·애창곡·소속) · 등급 필터(전체/신규/단골/VIP) · 고객 카드 목록 · `+ 새 고객·명함 등록` · `⬇ CSV`(UTF-8 BOM)
 - **고객 상세 시트**: 가상 명함/명함 사진 · 전화번호·최근 접속(테이블)·매장(`jones-live-cafe`)·등록일 · 소속/애창곡/메모/동의 저장 · **날짜별 방문 이력 & `N번 테이블` 배지** · `+ 방문 기록 추가`(날짜·노래·메모·테이블) · `+ MP3/영상 업로드`(데모 음원 또는 실제 파일 첨부 → 재생·다운로드)
 - **🎚 일괄 MP3 → Live7080 가창 로그 자동 매칭**: ELF 반주기 녹음 MP3 여러 개(`날짜_순번_곡명.mp3`)를 고르면(또는 `🧪 예시 파일로 체험`) 파일명을 파싱해 그날 **완료(가창) 로그**와 대조 — 1순위 곡명 일치(높음) · 2순위 순번 일치(보통) · 그 외 미매칭(회원·곡명 직접 선택) → `✅ 보관함에 일괄 배정`(각 회원 보관함에 즉시 노출, `source=live7080_match`). 체험(데모) 모드에서는 파일 내용 없이 파일명·크기만 기록합니다.
-- **📱 테이블 QR**: **TABLE 1~6 개별 QR 카드 6장** — URL `…/?store=jones-live-cafe&table=1` ~ `6`(라이브: `https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1` ~ `6`) · `🖨 QR 카드 6장 인쇄하기`(인쇄 시 카드 6장만 출력)
+- **📱 테이블 QR**: **TABLE 1~10 개별 QR 카드 10장** — URL `…/?store=jones-live-cafe&table=1` ~ `10`(라이브: `https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1` ~ `10`) · `🖨 QR 카드 10장 인쇄하기`(인쇄 시 카드 10장만 출력) · 회원 방문기록 테이블 선택은 1~15번 · DB `table_no` check 1~40
 - **손님 보관함**: QR 접속 시 상단 배지 **`📍 존스뮤직라이브카페 · N번 테이블`** · `🎤 노래 신청 ↔ 🎧 내 노래 보관함` 한 화면 전환 · **`존스라이브 멤버십 등록`** 제목 아래 **이름 + 전화번호**(PIN 없음) — 둘 다 일치할 때만 본인 보관함 · 처음 보는 이름·전화번호는 자동 등록 · 다른 고객 파일은 보이지 않음(격리) · 곡 카드 ▶ 재생/⬇ 다운로드
-- **저장**: 체험(데모) 모드 = 브라우저 `localStorage`(키 `live7080_membership_v1_jones-live-cafe`, 시드 `data/jones-membership-seed.js` — 예시 인물·번호는 모두 가상 `010-0000-xxxx`). 실전용 SQL 초안 `supabase/migration_jones_membership.sql` 은 공개 저장소에 포함되지만 **라이브 DB에는 아직 적용하지 않았습니다**(`config.js` 빈 값 = 체험 모드).
+- **저장**: 체험(데모) 모드 = 브라우저 `localStorage`(키 `live7080_membership_v1_jones-live-cafe`, 시드 `data/jones-membership-seed.js` — 예시 인물·번호는 모두 가상 `010-0000-xxxx`). 실전용 SQL `supabase/migration_jones_membership.sql` 은 공개 저장소에 포함되며 **2027-01-02 라이브 DB에 적용 완료**했습니다(테이블 6개 + RLS + `cafe_member_login` RPC).
 - **매장 키 매핑**: 멤버십 `store_id = jones-live-cafe` ↔ Live7080 기존 slug `jones` 1:1 (`?store=jones-live-cafe` 와 `?store=jones` 모두 같은 매장으로 열립니다).
 
 ### 📺 전광판 — 🔆 화면 항상 켜짐 (공기계 TV)
@@ -124,7 +124,7 @@
 
 1. Supabase 프로젝트 생성 → SQL Editor에서 **`supabase/schema.sql`** 전체 실행 (6개 핵심 테이블 + 매장별 `store_id` 격리 RLS + authenticated GRANT + 대기 제한 트리거 + 앵콜 + 노래비 컬럼 + 주간 동기화 메타)
 2. ELF-919 1,553곡 업로드: `SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... python3 tools/upload_elf919.py`
-3. Authentication → Users 에서 본사·사장님·마스터 계정을 만든 뒤 `profiles` 에 역할 연결
+3. Authentication → Users 에서 본사·사장님·마스터 계정을 만든 뒤 `live7080_profiles` 에 역할 연결 (JDrum 기존 `profiles`·`pricing_config` 와 충돌하지 않도록 Live7080 테이블은 `live7080_` 접두사를 씁니다)
 4. **`config.js`** 의 `url` · `anonKey` 에 공개(publishable) 키 입력 → 즉시 실전 로그인 모드로 전환 (상세: `docs/supabase-setup.md`)
 
 > ⚠️ `config.js` 에는 **공개 키만** 둡니다. `service_role`·`sb_secret_` 키는 브라우저에 절대 넣지 않습니다. 실제 권한 분리는 RLS가 강제합니다.
@@ -148,7 +148,7 @@ live7080-web/
 ├─ supabase/functions/elf-search/README.md  # 대시보드에서 클릭 몇 번으로 배포하는 안내
 ├─ docs/supabase-setup.md      # 실전 연결 단계별 안내
 ├─ qa/qa_live7080.py           # Playwright E2E QA (102개 검사)
-├─ qa/qa_integration_membership.py  # 멤버십·보관함 통합 + QR 6장 + Wake Lock QA (111개 검사 · 스크린샷 3장)
+├─ qa/qa_integration_membership.py  # 멤버십·보관함 통합 + QR 10장 + Wake Lock QA (111개 검사 · 스크린샷 3장)
 ├─ qa/qa_back_nav.py           # 뒤로가기 내비게이션 전용 검증 (히스토리 스택·[← 이전]·Esc·Ctrl+B·Backspace 미사용, 40개 검사)
 ├─ qa/qa_live7080_results.json # 최근 QA 결과
 ├─ qa/verify_elf_parser.py     # elf-search 파싱 로직 ↔ 실제 ELF 응답 HTML 대조 검증
@@ -168,7 +168,7 @@ python3 qa/qa_back_nav.py        # 뒤로가기 내비게이션 전용 (자체 �
 python3 qa/verify_elf_parser.py  # elf-search 파싱 ↔ 실제 ELF HTML 대조 (28건)
 python3 qa/verify_live_search.py # 실시간 검색 연동 브라우저 검증 (모의 함수 · 자체 서버 8901 포트)
 python3 qa/qa_live_back_nav.py   # 라이브 GitHub Pages 뒤로가기 + 체험(데모) 자유 신청 스모크 (15건)
-python3 qa/qa_integration_membership.py  # 멤버십·보관함 통합 + 일괄 MP3 매칭 + QR 6장 + Wake Lock (111건 · 자체 서버 8911)
+python3 qa/qa_integration_membership.py  # 멤버십·보관함 통합 + 일괄 MP3 매칭 + QR 10장 + Wake Lock (111건 · 자체 서버 8911)
 python3 qa/qa_live_smoke_integration.py  # 라이브 GitHub Pages 통합 스모크 (HTTP 200 · QR 라이브 URL · 실시간 elf-search · Wake Lock)
 ```
 

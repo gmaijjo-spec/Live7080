@@ -1,0 +1,139 @@
+{
+  "url": "https://gmaijjo-spec.github.io/Live7080/",
+  "tested_at": "2027-01-02T20:14:39+09:00",
+  "total": 21,
+  "pass": 21,
+  "fail": 0,
+  "failed": [],
+  "results": [
+    {
+      "name": "실시간 elf-search 정상 응답 (HTTP 200 · ok:true · 멈추지 말아요 3곡 75964/8313/13819)",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "nos": [
+          "75964",
+          "8313",
+          "13819"
+        ]
+      }
+    },
+    {
+      "name": "실전 연결 기본 주소 = 로그인 화면 (데모 자동진입 아님)",
+      "ok": true,
+      "detail": "7080 | 라이브7080 |  | 음악신청 관리 플랫폼 — 이메일과 비밀번호로 로그인하세요. |  | 이메일 | 비밀번호 | 로그인 | 체험(데모) 모드로 둘러보기 → |  | 본사·매장 계정은 "
+    },
+    {
+      "name": "config.js 실전 연결 확인 (url·publishable key·elfSearchUrl)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "?store=jones-live-cafe&table=1 → 상단 배지 \"존스뮤직라이브카페 · 1번 테이블\" (실 DB 매장명)",
+      "ok": true,
+      "detail": "📍 존스뮤직라이브카페 · 1번 테이블"
+    },
+    {
+      "name": "손님 화면 실전 모드 (체험 바 없음 · 실 DB 대기 제한 bar data-limit=1 · 0 / 3곡)",
+      "ok": true,
+      "detail": [
+        "1",
+        "0 / 3곡"
+      ]
+    },
+    {
+      "name": "실시간 ELF-919 배지 (손님 검색 카드)",
+      "ok": true,
+      "detail": "실시간 ELF-919 전곡 연결됨"
+    },
+    {
+      "name": "손님 table=1 화면 390px 가로 넘침 0",
+      "ok": true,
+      "detail": 390
+    },
+    {
+      "name": "손님 화면 실시간 검색 결과 3곡 (75964/8313/13819)",
+      "ok": true,
+      "detail": [
+        "75964",
+        "8313",
+        "13819"
+      ]
+    },
+    {
+      "name": "테스트 신청 1건 → 실 DB 저장 후 대기 1 / 3곡 · 신청 완료 토스트",
+      "ok": true,
+      "detail": [
+        "1 / 3곡",
+        "🎤 신청 완료! 대기 1번"
+      ]
+    },
+    {
+      "name": "스크린샷 screenshots/live_supabase_guest_table1.png 저장",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "새로고침 후에도 유지 — 대기 1 / 3곡 · 내 대기열에 멈추지 말아요(75964 김목경)",
+      "ok": true,
+      "detail": [
+        "1 / 3곡",
+        true
+      ]
+    },
+    {
+      "name": "실전 저장은 localStorage 데모 저장소와 분리 (live7080_demo_v1 없음)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "신청 후 손님 table=1 화면 390px 가로 넘침 0",
+      "ok": true,
+      "detail": 390
+    },
+    {
+      "name": "?store=jones-live-cafe&table=10 → 상단 배지 \"존스뮤직라이브카페 · 10번 테이블\"",
+      "ok": true,
+      "detail": "📍 존스뮤직라이브카페 · 10번 테이블"
+    },
+    {
+      "name": "table=10 화면 390px 가로 넘침 0",
+      "ok": true,
+      "detail": 390
+    },
+    {
+      "name": "스크린샷 screenshots/live_supabase_guest_table10.png 저장",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "?demo=1 → 체험(데모) 모드 배너 표시 · 실 DB 미저장 안내",
+      "ok": true,
+      "detail": "🧪 체험(데모) 모드 · 실제 DB에는 저장되지 않아요\n데모 초기화"
+    },
+    {
+      "name": "?demo=1 손님 화면 정상 (체험 bar · 대기 제한 없음 안내 · 데모 배지)",
+      "ok": true,
+      "detail": "📍 존스뮤직라이브카페 · 1번 테이블"
+    },
+    {
+      "name": "데모 신청은 localStorage(live7080_demo_v1)에만 저장 — 실 DB 테이블=0/3 그대로",
+      "ok": true,
+      "detail": [
+        1,
+        "8313"
+      ]
+    },
+    {
+      "name": "데모 신청 후에도 실 DB 1번 테이블 대기 = 1 / 3곡 (분리 확인)",
+      "ok": true,
+      "detail": "1 / 3곡"
+    },
+    {
+      "name": "콘솔 JS 오류 0",
+      "ok": true,
+      "detail": []
+    }
+  ],
+  "js_errors": []
+}

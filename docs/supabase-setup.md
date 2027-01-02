@@ -1,18 +1,20 @@
 # 라이브7080 — Supabase 실전 연결 안내
 
-지금은 `config.js` 가 비어 있어 **자동 체험(데모) 모드**로 열립니다.
+`config.js` 에 Jdrum 프로젝트(`nsmyphrgrxmpgsedvwvm`) 공개 키가 연결되어 **실전 로그인 모드**로 열립니다(`?demo=1` = 체험 모드).
 아래 순서대로 하면 **같은 주소에서 바로 실전 로그인 모드**로 전환됩니다. (기존 JDrum 프로젝트에 테이블만 추가해도 되고, 새 무료 프로젝트를 만들어도 됩니다. 추가 서버비 0원)
 
 ## 1) 스키마 실행
 1. Supabase 대시보드 → **SQL Editor** → 새 쿼리
 2. 이 저장소의 `supabase/schema.sql` 전체를 붙여넣고 **Run**
 3. 만들어지는 것
-   - 테이블 6개: `pricing_config`, `stores`, `profiles`, `songs_catalog`, `song_requests`, `store_payments`
+   - 테이블 6개: `live7080_pricing_config`, `stores`, `live7080_profiles`, `songs_catalog`, `song_requests`, `store_payments`
+     (기존 JDrum 프로젝트의 `profiles`·`pricing_config` 와 이름이 겹쳐 Live7080 쪽은 `live7080_` 접두사를 사용)
    - 매장별 `store_id` 격리 **RLS** + `anon`/`authenticated` **GRANT** 명시
    - **주 1회 ELF-919 신곡 동기화 메타** (`sync_batch`, `synced_at`, `update_ver`, `source`)
    - **테이블당 최대 대기 3곡 제한 트리거** (`max_pending_per_table`, 1~5곡) — 손님 신청에만 적용, `is_encore=true`(🔥 앵콜)는 우회
    - **노래비 기준** (`bundle_songs`, `bundle_price`, `single_price`) · 결제 상태 (`pay_status`) · 🔥 앵콜 (`is_encore`)
    - 기본 매장 3곳: `jones` 존스뮤직라이브카페 / `a7080` A 7080 (예시) / `b7080` B 7080 (예시)
+   - 멤버십·보관함 확장: `supabase/migration_jones_membership.sql` 실행 → `cafe_stores`, `cafe_store_owners`, `cafe_members`, `cafe_visits`, `cafe_media`, `cafe_access_log` + `cafe_member_login` RPC
 
 ## 2) ELF-919 1,553곡 업로드
 `data/elf919-songs.js` 의 `window.ELF919_SONGS` 를 `songs_catalog` 에 넣습니다.
@@ -30,21 +32,21 @@ python3 tools/upload_elf919.py
 - 주 1회 신곡 동기화는 `tools/harvest_elf919.py` 로 다시 수집해 같은 스크립트를 돌리면 증분 반영됩니다.
 
 ## 3) 계정 만들기 (Authentication → Users)
-이메일·비밀번호로 계정을 만든 뒤, SQL Editor에서 `profiles` 에 역할을 연결합니다.
+이메일·비밀번호로 계정을 만든 뒤, SQL Editor에서 `live7080_profiles` 에 역할을 연결합니다.
 
 ```sql
 -- ① 본사 관리자
-insert into public.profiles (id, role, store_id, name)
+insert into public.live7080_profiles (id, role, store_id, name)
 select id, 'platform_owner', null, '본사 관리자' from auth.users where email = '본사 이메일';
 
 -- ② 사장님 (매장별)
-insert into public.profiles (id, role, store_id, name)
+insert into public.live7080_profiles (id, role, store_id, name)
 select u.id, 'store_owner', s.id, '존스 사장님'
 from auth.users u, public.stores s
 where u.email = '존스 이메일' and s.slug = 'jones';
 
 -- ③ 마스터 (진행 콘솔 — 정산·요금·매출·QR 숨김)
-insert into public.profiles (id, role, store_id, name)
+insert into public.live7080_profiles (id, role, store_id, name)
 select u.id, 'staff', s.id, '존스 마스터'
 from auth.users u, public.stores s
 where u.email = '마스터 이메일' and s.slug = 'jones';
@@ -57,7 +59,7 @@ window.LIVE7080_CONFIG = {
   anonKey: 'sb_publishable_...'   // 공개 키만!
 };
 ```
-저장 후 새로고침 → 로그인 화면이 뜨고, 로그인하면 `profiles.role` 에 따라
+저장 후 새로고침 → 로그인 화면이 뜨고, 로그인하면 `live7080_profiles.role` 에 따라
 `platform_owner`(본사) / `store_owner`(사장님 6탭) / `staff`(마스터 콘솔) 화면으로 들어갑니다.
 로그인 없이 둘러보려면 로그인 화면 아래 **[체험(데모) 모드로 둘러보기]** 또는 주소에 `?demo=1` 을 붙입니다. (`?demo=0` 이면 실전 복귀)
 
