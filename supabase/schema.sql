@@ -57,7 +57,7 @@ create table if not exists public.stores (
 
 -- ─────────────────────────────────────────────────────────────
 -- 3) profiles — 로그인 계정 권한 (auth.users 1:1)
---    platform_owner(정재오 님) / store_owner(사장님) / staff(마스터)
+--    platform_owner(본사 관리자) / store_owner(사장님) / staff(마스터)
 -- ─────────────────────────────────────────────────────────────
 create table if not exists public.profiles (
   id         uuid primary key references auth.users(id) on delete cascade,
@@ -403,7 +403,7 @@ grant execute on function public.live7080_enforce_pending_limit() to anon, authe
 -- 1호점 존스뮤직라이브카페 + 체험용 A/B 7080 기본 등록 (예시)
 --   ★ 실제 계정(profiles)은 Authentication → Users 에서 만든 뒤 아래처럼 연결:
 --     insert into public.profiles (id, role, store_id, name)
---     values ('<auth user uuid>', 'platform_owner', null, '정재오');
+--     values ('<auth user uuid>', 'platform_owner', null, '본사 관리자');
 --   ★ ELF-919 1,553곡은 data/elf919-songs.js 를 Supabase Table Editor 로 import 하거나
 --     service_role 키로 tools/upload_elf919.py 를 실행해 songs_catalog 에 넣습니다.
 -- ─────────────────────────────────────────────────────────────

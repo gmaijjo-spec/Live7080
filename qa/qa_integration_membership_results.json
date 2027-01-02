@@ -1,0 +1,571 @@
+{
+  "url": "http://127.0.0.1:8911/",
+  "tested_at": "2027-01-02T18:15:32+09:00",
+  "total": 111,
+  "pass": 111,
+  "fail": 0,
+  "js_errors": [],
+  "overflow": [],
+  "results": [
+    {
+      "step": "기존 사장님 6탭 그대로 (멤버십은 메뉴로 진입 — 기존 QA 유지)",
+      "pass": true,
+      "detail": "['master', 'stats', 'settle', 'qr', 'billing', 'settings']"
+    },
+    {
+      "step": "진행 콘솔에 🎊 멤버십·단골 CRM 현황판 진입 버튼",
+      "pass": true,
+      "detail": "🎊 멤버십 · 단골 CRM 현황판\n(고객 명함 · 방문 기록 · 내 노래 보관함)"
+    },
+    {
+      "step": "멤버십 현황판 열림 (data-mb-view=admin)",
+      "pass": true,
+      "detail": "{'view': 'admin'}"
+    },
+    {
+      "step": "제목 = 🎊 멤버십 · 단골 CRM · 부제에 존스뮤직라이브카페",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "요약 지표 4개: 멤버 7명 · 이번 달 방문>0 · 보관 10개 · VIP·단골 5명",
+      "pass": true,
+      "detail": "('7명', '5회', '10개', '5명')"
+    },
+    {
+      "step": "검색창 + 등급 필터 4개(전체·신규·단골·VIP) · 전체 선택",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "고객 카드 7명 · 각 카드 이름·등급·전화번호·방문·최근방문·MP3/영상",
+      "pass": true,
+      "detail": "김 | 김민수(예시) | VIP | 010-0000-0101 · 인천 서구 자영업 | 🎵 애창곡 · 이등병의 편지 | 방문 7회 | 최근 2027-01-02 | MP3 2 · 영상 1 | 최 | 최영희(예시) | VIP | 010-0000-0104 · 검"
+    },
+    {
+      "step": "하단 일괄 MP3 자동 매칭 카드(#batchMatchCard) + 파일 선택 + 예시 체험 버튼",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "스크린샷 integrated_membership.png 저장",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "검색 \"이등병\"(애창곡) → 1명 김민수(예시)",
+      "pass": true,
+      "detail": "1명"
+    },
+    {
+      "step": "전화번호 검색 \"010-0000-0104\" → 최영희(예시)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "검색 중 자동 갱신(2.4초)에도 입력 포커스 유지 · 소속 검색 \"합창단\" → 정다은(예시)",
+      "pass": true,
+      "detail": "mbSearch"
+    },
+    {
+      "step": "검색 결과 없음 → 빈 상태 안내 · 0명",
+      "pass": true,
+      "detail": "0명"
+    },
+    {
+      "step": "검색어 지우면 7명 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "VIP 필터 → 2명(김민수·최영희)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "단골 필터 → 3명",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "신규 필터 → 2명",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "전체 필터 → 7명",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "김민수 카드 탭 → 고객 상세 시트 열림 (👤 김민수(예시) · VIP)",
+      "pass": true,
+      "detail": "👤 김민수(예시)\nVIP"
+    },
+    {
+      "step": "가상 명함 SVG · 전화번호 · 매장(jones-live-cafe) · 방문 7회 · 보관함 3개",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "방문 기록 날짜별 테이블 번호 표시 (3번 테이블 · 2번 테이블)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "시트 열림 = 히스토리 깊이 증가 · [← 이전] 표시",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "+ 방문 기록 추가 → 인라인 폼(날짜·노래·메모·테이블)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "방문 기록 저장 → 8회 · 5번 테이블 · QA 테스트곡이 목록/DB 반영",
+      "pass": true,
+      "detail": "('8회', {'id': 'v_iy5gm65fh7lo', 'store_id': 'jones-live-cafe', 'date': '2027-01-02', 'song': 'QA 테스트곡', 'memo': '검증 메모', 'table': '5'})"
+    },
+    {
+      "step": "파일 없이 업로드 → 데모 음원 추가(보관함 4개)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "실제 파일 첨부 → 파일명 표시",
+      "pass": true,
+      "detail": "qa_tone.wav"
+    },
+    {
+      "step": "실제 파일 업로드 → 메타 저장(파일명 qa_tone.wav·크기) + 보관함 5개",
+      "pass": true,
+      "detail": "(1, 'qa_tone.wav', 32044)"
+    },
+    {
+      "step": "첨부한 실제 파일 ▶ 재생 → 재생 상태 + <audio> 플레이어 표시",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "재생 중 다시 누르면 정지",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "데모 음원 ▶ 재생 → playing 설정 · 파형 표시 · ⏹ 정지 버튼",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "데모 음원 다시 누르면 정지",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "새 명함 사진 첨부 → JPEG dataURL 저장 + 시트에 이미지 표시",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "기본 가상 명함으로 되돌리기",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "소속/애창곡/메모 저장 → DB 반영 · 시트 값 유지",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "브라우저 뒤로가기 → 시트만 닫힘 (멤버십 현황판 유지)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "브라우저 앞으로가기 → 닫았던 고객 상세 시트 다시 열림",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "Escape → 고객 시트 닫기 (현황판 유지 · 6개 보관함 표시 전)",
+      "pass": true,
+      "detail": "김 | 김민수(예시) | VIP | 010-0000-0101 · QA소속 | 🎵 애창곡 · QA애창곡 | 방문 8회 | 최근 2027-01-02 | MP3 4 · 영상 1"
+    },
+    {
+      "step": "+ 새 고객·명함 등록 → 시트 열림",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "중복 전화번호 → 에러 메시지 · 등록 안 됨",
+      "pass": true,
+      "detail": "이미 등록된 전화번호예요. 고객 목록에서 확인해 주세요."
+    },
+    {
+      "step": "동의 미체크 → 에러 메시지",
+      "pass": true,
+      "detail": "개인정보/연락처 수집 동의에 체크해 주세요."
+    },
+    {
+      "step": "명함 사진 첨부 미리보기(폼 값 유지)",
+      "pass": true,
+      "detail": "QA신규(예시)"
+    },
+    {
+      "step": "등록 완료 → 시트 닫힘 · 멤버 8명 · store_id/방문/명함 사진 저장",
+      "pass": true,
+      "detail": "(8, [{'id': 'v_548ubbsfhfce', 'store_id': 'jones-live-cafe', 'date': '2027-01-02', 'song': 'QA애창곡', 'memo': '명함 등록', 'table': ''}])"
+    },
+    {
+      "step": "등록 후 목록 8명 · QA신규 카드 표시 · 요약 지표 8명 · 토스트",
+      "pass": true,
+      "detail": "('8명', 'QA신규(예시) 님을 멤버십에 등록했어요.')"
+    },
+    {
+      "step": "CSV 내보내기 → UTF-8 BOM(EF BB BF) + 파일명에 매장명·.csv",
+      "pass": true,
+      "detail": "('존스뮤직라이브카페_멤버십_2027-01-02.csv', b'\\xef\\xbb\\xbf')"
+    },
+    {
+      "step": "CSV 헤더(이름·전화번호·등급…매장ID·매장명) + 8명 행 · QA신규·jones-live-cafe 포함",
+      "pass": true,
+      "detail": "('이름,전화번호,소속/직함,등급,방문 횟수,최근 방문일,애창곡,MP3 수,영상 수,개인정보 동의,메모,등록일,', 9)"
+    },
+    {
+      "step": "일괄 매칭 시트 열림 · 요약 \"파일 4개 · 자동 매칭 3개 · 미매칭 1개\"",
+      "pass": true,
+      "detail": "파일 4개 · 자동 매칭 3개 · 미매칭 1개"
+    },
+    {
+      "step": "파일명 파싱: 날짜·순번·곡명 (YYYYMMDD_001_곡명.mp3)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "곡명 일치 자동 매칭 3건(신뢰도 높음) · 미매칭 1건",
+      "pass": true,
+      "detail": "(3, 1)"
+    },
+    {
+      "step": "매칭 결과: 1번 3번 테이블·첫잔·가로수 그늘 아래 서면 / 2번 3번 테이블·첫잔·그때 그 사람",
+      "pass": true,
+      "detail": "('20270102_001_가로수그늘아래서면.mp3 | 📅 2027-01-02 · 순번 1 · 🎵 가로수그늘아래서면 · 3.1MB | → 매칭: 3번 테이블 · 첫잔 · 00:10 · 가로수 그늘 아래 서면 · 신뢰도 높음 | 보관함 주인 | — 회원 선', '20270102_002_그때그사람.mp3 | 📅 2027-01-02 · 순번 2 · 🎵 그때그사람 · 3.1MB | → 매칭: 3번 테이블 · 첫잔 · 00:25 · 그때 그 사람')"
+    },
+    {
+      "step": "매칭 결과: 3번 1번 테이블·7080팬·어쩌다 마주친 그대 / 4번 미매칭 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "닉네임↔회원 자동 귀속 (첫잔→김민수, 7080팬→이서연) · 미매칭은 회원 미선택",
+      "pass": true,
+      "detail": "('김민수(예시) · 010-0000-0101', '이서연(예시) · 010-0000-0102', '')"
+    },
+    {
+      "step": "✅ 보관함에 일괄 배정 → 시트 닫힘 · 토스트 \"4곡\"",
+      "pass": true,
+      "detail": "✅ 4곡을 보관함에 일괄 배정했어요."
+    },
+    {
+      "step": "cafe_media 상당 4건 배정(source=live7080_match · logKey 기록 · 파일명 보존)",
+      "pass": true,
+      "detail": "(4, 3)"
+    },
+    {
+      "step": "김민수 보관함에 가로수·그때 그 사람 / 이서연에 어쩌다 마주친 그대 / 오지은에 아직부르지않은곡",
+      "pass": true,
+      "detail": "(['QA 실제 파일곡', '가로수 그늘 아래 서면', '그때 그 사람'], ['아직부르지않은곡'])"
+    },
+    {
+      "step": "배정 후 요약 지표 보관 MP3·영상 16개 · 김민수 카드 MP3 6 · 영상 1",
+      "pass": true,
+      "detail": "('16개', '곡 | 방문 8회 | 최근 2027-01-02 | MP3 6 · 영상 1')"
+    },
+    {
+      "step": "테이블 1~6번 QR 카드 6장 · TABLE 1~6 · 존스뮤직라이브카페",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "카드마다 다른 실제 QR SVG 6개",
+      "pass": true,
+      "detail": "(6, 6)"
+    },
+    {
+      "step": "QR URL = ?store=jones-live-cafe&table=1~6 (6개 모두 일치)",
+      "pass": true,
+      "detail": "['http://127.0.0.1:8911/?store=jones-live-cafe&table=1', 'http://127.0.0.1:8911/?store=jones-live-cafe&table=2', '…']"
+    },
+    {
+      "step": "QR 카드 본문에 URL 표기 · store=jones-live-cafe&table=1 포함",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "QR 화면 인쇄 모드 body.mb-qr-print",
+      "pass": true,
+      "detail": "mb-qr-print"
+    },
+    {
+      "step": "🖨 QR 카드 6장 인쇄하기 → window.print() 호출",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "step": "인쇄 규칙: body.mb-qr-print #mbQrPrintSheet(2열 그리드) + @media print",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "스크린샷 integrated_qr6.png 저장",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "내보내기 화면: Supabase 초안 안내(migration_jones_membership.sql · 라이브 DB 미적용) + CSV 버튼",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "QR 화면을 벗어나면 인쇄 모드 해제(body class 비움)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "QR 접속 주소 ?store=jones-live-cafe&table=3 유지",
+      "pass": true,
+      "detail": "?store=jones-live-cafe&table=3"
+    },
+    {
+      "step": "상단 배지 = \"📍 존스뮤직라이브카페 · 3번 테이블\"",
+      "pass": true,
+      "detail": "📍 존스뮤직라이브카페 · 3번 테이블"
+    },
+    {
+      "step": "손님 화면 첫 진입: 무로그인 노래 신청(ELF-919) · 기존 대기/무제한 안내 유지 · \"로그인\" 문구 없음",
+      "pass": true,
+      "detail": "🧪 체험(데모) 모드 · 실제 DB에는 저장되지 않아요 | 데모 초기화 | 7080 | 라이브7080 | 데모 | 역할 바꾸기 | 📍 존스뮤직라이브카페 · 3번 테이"
+    },
+    {
+      "step": "한 화면 전환 탭 [🎤 노래 신청]/[🎧 내 노래 보관함] 2개 (기본 노래 신청 선택)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "노래 신청(ELF-919) 검색 그대로 동작 (가로수 결과 표시)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "🎧 내 노래 보관함 탭 → 제목 \"존스라이브 멤버십 등록\"",
+      "pass": true,
+      "detail": "존스라이브 멤버십 등록"
+    },
+    {
+      "step": "이름 + 전화번호 입력 2개만 (별도 PIN 없음) · 3번 테이블 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "격리: 전화번호가 같아도 이름이 다르면 거부 (\"이름과 전화번호가 일치하지 않아요\") · 보관함 안 열림",
+      "pass": true,
+      "detail": "이름과 전화번호가 일치하지 않아요. 다시 확인해 주세요."
+    },
+    {
+      "step": "격리: 다른 전화번호(이름 불일치)도 같은 안내 · 타 고객 파일 노출 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "이름+전화번호 일치 → 김민수(예시) 님의 보관함 열림 (VIP · 전화번호 표시)",
+      "pass": true,
+      "detail": "김민수(예시) 님의 보관함"
+    },
+    {
+      "step": "보관함 7개 표시(기존 3 + 사장님 업로드 2 + 일괄 매칭 2) · 일괄 매칭 곡 포함",
+      "pass": true,
+      "detail": "('7개 · 나만 볼 수 있어요', 7)"
+    },
+    {
+      "step": "비공개 격리: 다른 고객(최영희)의 곡 \"잊혀진 계절\"은 김민수 보관함에 없음",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "보관함 세션 = 김민수 회원 id",
+      "pass": true,
+      "detail": "m_jm01"
+    },
+    {
+      "step": "보관함 MP3 ▶ 재생 → 재생 상태 · 파형 · ⏹ 정지 버튼",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "정지 → 재생 상태 해제",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "⬇ 다운로드(데모 음원) → 안내 토스트",
+      "pass": true,
+      "detail": "예시(데모) 음원이라 실제 파일은 아직 없어요. 사장님이 실제 MP3·영상을 올리면 받아갈"
+    },
+    {
+      "step": "🎤 노래 신청하러 가기 → 노래 신청 화면으로 전환 (#gQ · 매장·테이블 유지)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "다시 🎧 보관함 → 재로그인 없이 김민수 보관함 유지",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "로그아웃 → \"존스라이브 멤버십 등록\" 폼으로 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "처음 보는 이름+전화번호 → 멤버십 자동 등록 + 빈 보관함 + 환영 안내",
+      "pass": true,
+      "detail": "('QA손님(예시) 님의 보관함', '🎉 처음 오신 걸 환영해요! QA손님(예시) 님을 멤버십에 자동 등록했어요.')"
+    },
+    {
+      "step": "자동 등록 회원: store_id=jones-live-cafe · 오늘 방문 기록에 3번 테이블 · 접속 로그 auto_register",
+      "pass": true,
+      "detail": "('010-0000-0188', [{'id': 'v_dq71ip8zhqp4', 'store_id': 'jones-live-cafe', 'date': '2027-01-02', 'song': '', 'memo': '내 노래 보관함 자동 등록', 'table': '3'}])"
+    },
+    {
+      "step": "새 손님 보관함은 비어 있음 (김민수 파일 비노출)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "브라우저 뒤로가기 → 직전에 열었던 김민수 보관함",
+      "pass": true,
+      "detail": "김민수(예시) 님의 보관함"
+    },
+    {
+      "step": "한 번 더 뒤로가기 → 노래 신청 첫 화면 (앱 밖으로 나가지 않음)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "전광판 상단 🔆 화면 항상 켜짐 버튼 · 초기 배지 \"기본\" · aria-pressed=false",
+      "pass": true,
+      "detail": "('🔆 화면 항상 켜짐', '기본')"
+    },
+    {
+      "step": "버튼 클릭 → navigator.wakeLock.request(\"screen\") 호출 · 배지 \"켜짐 유지 중\" · aria-pressed=true",
+      "pass": true,
+      "detail": "(1, 'screen', '켜짐 유지 중')"
+    },
+    {
+      "step": "토스트 안내 표시",
+      "pass": true,
+      "detail": "🔆 화면 항상 켜짐 — 전광판 화면이 꺼지지 않아요."
+    },
+    {
+      "step": "visibilitychange 복귀 시 활성 상태면 자동 재요청 (requests 2 · 다시 켜짐 유지 중)",
+      "pass": true,
+      "detail": "(2, 'on')"
+    },
+    {
+      "step": "전광판 기존 요소 그대로 (NOW/NEXT/대기 리스트/순백색 QR)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "다시 클릭 → 끄기(release) · 배지 \"기본\" · aria-pressed=false",
+      "pass": true,
+      "detail": "(1, '기본')"
+    },
+    {
+      "step": "권한 거부 → 오류 없이 \"설정 → 화면 꺼짐 시간을 늘려 주세요\" 안내(노트·토스트) · 배지 기본",
+      "pass": true,
+      "detail": "화면 항상 켜짐을 켜지 못했어요. 설정 → 화면 꺼짐 시간을 늘려 주세요."
+    },
+    {
+      "step": "다시 켜기 → 켜짐 유지 중",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "스크린샷 integrated_tv_wakelock.png (1280×720) 저장",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "전광판 모바일 390px에서도 화면 항상 켜짐 버튼 포함 가로 넘침 0",
+      "pass": true,
+      "detail": "390"
+    },
+    {
+      "step": "Wake Lock 미지원 브라우저 → 예외 없이 친절 안내(\"설정 → 화면 꺼짐 시간을 늘려 주세요\") · 배지 기본",
+      "pass": true,
+      "detail": "('이 브라우저는 화면 항상 켜짐을 지원하지 않아요. 설정 → 화면 꺼짐 시간을 늘려 주세요.', [])"
+    },
+    {
+      "step": "실제 브라우저 Wake Lock API 호출 — 예외 없음 (상태=off, 지원=True)",
+      "pass": true,
+      "detail": "{'supported': True, 'want': False, 'state': 'off', 'hasLock': False, 'requests': 1, 'releases': 0, 'note': '화면 항상 켜짐을 켜지 못했어요. 설정 → 화면 꺼짐 시간을 늘려 주세요.'}"
+    },
+    {
+      "step": "예시 데이터 초기화 → 첫 클릭은 무장만 (\"한 번 더 누르면 초기화\") · 멤버 8명 유지",
+      "pass": true,
+      "detail": "⚠ 한 번 더 누르면 초기화"
+    },
+    {
+      "step": "두 번째 클릭 → 초기화 (7명 · 보관 10개 복귀 · 토스트)",
+      "pass": true,
+      "detail": "(7, '예시 데이터로 초기화했어요. (등록 멤버 7명)')"
+    },
+    {
+      "step": "초기화 후 현황판 7명 · 10개 복귀",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "금지어 0건 (전체 공개 소스: 앱·시드·SQL 초안·문서)",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "step": "실제 전화번호 0건 — 가상 번호 010-0000-xxxx만 (16건, 시드 데이터)",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "step": "sql 초안 공개 저장소 포함(cafe_members/cafe_visits/cafe_media/cafe_member_login RPC) · 라이브 DB 미적용 안내",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "라이브 DB 미적용 확인: config.js url/anonKey 빈 값 (체험 모드)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "매장 매핑: jones-live-cafe ↔ jones (STORE_ID_BY_SLUG)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "step": "콘솔·페이지 JS 오류 0",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "step": "모바일 390px 가로 넘침 0 (멤버십·시트·손님 보관함·전광판)",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "screenshots": [
+    "screenshots/integrated_membership.png",
+    "screenshots/integrated_qr6.png",
+    "screenshots/integrated_tv_wakelock.png"
+  ]
+}

@@ -19,6 +19,10 @@
   for (var _i = 0; _i < ELF_SONGS.length; _i++) { ELF_MAP[String(ELF_SONGS[_i].elf_no)] = ELF_SONGS[_i]; }
   var CFG = window.LIVE7080_CONFIG || { url: '', anonKey: '' };
   var LS = { FORCE_DEMO: 'live7080_demo_force', DEMO: 'live7080_demo_v1', GUEST_ID: 'live7080_guest_id', NICK: 'live7080_nick' };
+  /* 1호 입점 매장 존스뮤직라이브카페 — Live7080 기존 slug 'jones' 와 store_id 'jones-live-cafe' 1:1 매핑 (INTEGRATION.md)
+   * 멤버십·테이블 QR 링크는 ?store=jones-live-cafe&table=N 을 쓰고, 기존 ?store=jones&table=N 도 그대로 열린다. */
+  var STORE_ID_BY_SLUG = { 'jones': 'jones-live-cafe' };
+  var STORE_SLUG_BY_ID = { 'jones-live-cafe': 'jones' };
   var SUPABASE_CDN = [
     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js',
     'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js'
@@ -55,8 +59,13 @@
     encoreDraft: null, lastDone: null, toastAction: null, toastTimer: null,
     consoleAsPlatform: false, scrollReset: false, _rendered: false, _qrCache: {}, _pollTimer: null,
     elfLiveState: '', elfCache: {},
-    sheetKey: null
+    sheetKey: null,
+    /* 멤버십 · 단골 CRM (사장님) · 손님 보관함 · 전광판 화면 항상 켜짐 */
+    mb: null, mbStoreId: null, mbSearch: '', mbFilter: 'all', mbForm: '', mbPlaying: null, mbResetArmed: false,
+    guestPane: 'sing', guestVault: null, guestVaultErr: '', guestWelcome: ''
   };
+  /* 공기계 TV 전광판 — 화면 항상 켜짐 (Screen Wake Lock API) 상태 */
+  var WL = { want: false, lock: null, state: 'off', note: '', requests: 0, releases: 0 };
   var ELF_LIVE = { TTL: 5 * 60 * 1000, DEBOUNCE: 300, CACHE_MAX: 150, CLIENT_TIMEOUT: 12000 };
 
   /* ───────────────────────────── 공통 유틸 ───────────────────────────── */
@@ -309,7 +318,7 @@
     add('b7080', 1, '비손님', 106, 'done', y, { pay: 'paid', done_at: y, sort_no: 0 });
 
     var payments = [
-      { id: 'pay-jones-' + mk, store_id: 'jones', month: mk, amount: 50000, status: 'paid', requested_at: isoAgoMs(86400000 * 2), confirmed_at: isoAgoMs(86400000), confirmed_by: '정재오' },
+      { id: 'pay-jones-' + mk, store_id: 'jones', month: mk, amount: 50000, status: 'paid', requested_at: isoAgoMs(86400000 * 2), confirmed_at: isoAgoMs(86400000), confirmed_by: '본사 관리자' },
       { id: 'pay-a7080-' + mk, store_id: 'a7080', month: mk, amount: 30000, status: 'requested', requested_at: isoAgoMs(3600000 * 3), requested_by: 'A 7080 (예시)' },
       { id: 'pay-b7080-' + mk, store_id: 'b7080', month: mk, amount: 20000, status: 'unpaid' }
     ];
@@ -336,6 +345,10 @@
   /* ───────────────────────────── 조회 도우미 ───────────────────────────── */
   function storeById(id) { for (var i = 0; i < S.stores.length; i++) if (String(S.stores[i].id) === String(id)) return S.stores[i]; return null; }
   function storeBySlug(slug) { for (var i = 0; i < S.stores.length; i++) if (S.stores[i].slug === slug) return S.stores[i]; return null; }
+  /* ?store= 파라미터 → Live7080 매장 slug (멤버십 store_id 'jones-live-cafe' 는 'jones' 로 해석) */
+  function resolveStoreSlug(p) { p = String(p == null ? '' : p).trim(); return STORE_SLUG_BY_ID[p] || p; }
+  /* 매장 slug → 손님 링크·QR 에 쓰는 공개 store 파라미터 (존스뮤직라이브카페 = 'jones-live-cafe') */
+  function storeParamOf(slug) { slug = String(slug == null ? '' : slug); return STORE_ID_BY_SLUG[slug] || slug; }
   function currentStore() {
     if (S.view === 'guest') return S.guestStore || storeBySlug(S.guest ? S.guest.slug : '');
     if (S.view === 'board') return S.boardStore || storeBySlug(S.boardSlug);
@@ -539,7 +552,7 @@
     var cur = paymentOf(storeId, month);
     var patch = { status: status };
     if (status === 'requested') { patch.requested_at = nowIso(); patch.requested_by = actor || store.name || ''; patch.confirmed_at = null; patch.confirmed_by = null; }
-    if (status === 'paid') { patch.confirmed_at = nowIso(); patch.confirmed_by = actor || '정재오'; }
+    if (status === 'paid') { patch.confirmed_at = nowIso(); patch.confirmed_by = actor || '본사 관리자'; }
     if (status === 'unpaid') { patch.requested_at = null; patch.requested_by = null; patch.confirmed_at = null; patch.confirmed_by = null; }
     if (S.mode === 'demo') {
       var row = null;
@@ -590,7 +603,7 @@
     }
   }
   function guestUrl(slug, table) {
-    var u = baseUrl() + '?store=' + encodeURIComponent(slug);
+    var u = baseUrl() + '?store=' + encodeURIComponent(storeParamOf(slug));
     if (table) u += '&table=' + encodeURIComponent(table);
     if (S.demoForced) u += '&demo=1';
     return u;
@@ -622,12 +635,13 @@
 
     var mode = query('mode');
     if (mode === 'board') {
-      S.view = 'board'; S.boardSlug = query('store') || 'jones';
+      S.view = 'board'; S.boardSlug = resolveStoreSlug(query('store') || 'jones');
       if (S.mode === 'demo') refreshDemo(); else await initSupaPublicOnly();
       S.ready = true; render(); startBoardTicker(); return;
     }
     if (query('store') && mode !== 'board') {
-      S.view = 'guest'; S.guestSlug = query('store'); S.guestTable = query('table') || '';
+      S.view = 'guest'; S.guestSlug = resolveStoreSlug(query('store')); S.guestTable = query('table') || '';
+      S.guestPane = 'sing'; S.guestVault = null; S.guestVaultErr = ''; S.guestWelcome = '';
       if (S.mode === 'demo') { refreshDemo(); S.guestStore = storeBySlug(S.guestSlug); }
       else { await initSupaPublicOnly(); await supaLoadPublic(S.guestSlug); S.guestStore = storeBySlug(S.guestSlug); }
       S.guest = newGuestState(S.guestSlug, S.guestTable);
@@ -661,8 +675,8 @@
     return true;
   }
   function navView() {
-    if (S.view === 'guest') return { view: 'guest', guestSlug: S.guestSlug || 'jones', guestTable: S.guestTable || '', sheet: S.sheetKey ? navClone(S.sheetKey) : null };
-    return { view: 'app', role: S.role, storeId: S.storeId || null, tab: S.tab, consoleAsPlatform: !!S.consoleAsPlatform, sheet: S.sheetKey ? navClone(S.sheetKey) : null };
+    if (S.view === 'guest') return { view: 'guest', guestSlug: S.guestSlug || 'jones', guestTable: S.guestTable || '', pane: S.guestPane === 'vault' ? 'vault' : 'sing', vault: (S.guestPane === 'vault' && S.guestVault) ? S.guestVault : null, sheet: S.sheetKey ? navClone(S.sheetKey) : null };
+    return { view: 'app', role: S.role, storeId: S.storeId || null, tab: S.tab, consoleAsPlatform: !!S.consoleAsPlatform, mb: (S.role === 'store_owner' && S.mb) ? { view: (S.mb && S.mb.view) || 'admin' } : null, sheet: S.sheetKey ? navClone(S.sheetKey) : null };
   }
   function navSnap() { var v = navView(); return { sig: JSON.stringify(v), view: v }; }
   function navUrlFor(v) { return (v && v.view === 'guest') ? guestUrl(v.guestSlug, v.guestTable) : baseUrl(); }
@@ -757,6 +771,9 @@
     if (key.t === 'catalogAdd') { openCatalogAddSheet(); return; }
     if (key.t === 'encore') { openEncoreSheet(key.from || 'none'); return; }
     if (key.t === 'guest') { openGuestSheet(key.song || null); return; }
+    if (key.t === 'mbMember') { openMbMemberSheet(key.id); return; }
+    if (key.t === 'mbAddMember') { openMbAddSheet(); return; }
+    if (key.t === 'mbBatch') { if (MB_BATCH) drawMbBatchSheet(); return; }
   }
   function navApplyView(v) {
     if (!v) return;
@@ -769,6 +786,10 @@
         S.guestStore = storeBySlug(S.guestSlug);
         if (!S.guest || S.guest.slug !== S.guestSlug) S.guest = newGuestState(S.guestSlug, S.guestTable);
         else S.guest.table = S.guestTable;
+        mbStopPlayback();
+        S.guestPane = v.pane === 'vault' ? 'vault' : 'sing';
+        S.guestVault = S.guestPane === 'vault' ? (v.vault || null) : null;
+        S.guestVaultErr = ''; S.guestWelcome = ''; S.mb = null;
         S.scrollReset = true;
         render();
         if (v.sheet) restoreSheet(v.sheet);
@@ -781,6 +802,9 @@
         var tabs = TABS[role] || [];
         S.tab = tabs.some(function (t) { return t.id === v.tab; }) ? v.tab : (tabs[0] ? tabs[0].id : 'stores');
         S.guest = null; S.guestStore = null;
+        mbStopPlayback();
+        S.mb = (role === 'store_owner' && v.mb && v.mb.view) ? { view: v.mb.view } : null;
+        S.mbForm = ''; S.mbResetArmed = false; S.guestPane = 'sing'; S.guestVault = null; S.guestVaultErr = ''; S.guestWelcome = '';
         if (S.mode === 'demo' && S.role !== 'platform_owner') refreshDemo();
         S.scrollReset = true;
         render();
@@ -837,10 +861,12 @@
     var role = S.role;
     if (!TABS[role]) { role = 'platform_owner'; S.role = role; }
     if (!TABS[role].some(function (t) { return t.id === S.tab; })) S.tab = TABS[role][0].id;
+    if (role !== 'store_owner') S.mb = null;
     var store = currentStore();
+    if (role === 'store_owner' && S.mb && S.mb.view === 'qr') document.body.className = 'mb-qr-print';
     var sub = '';
-    if (role === 'platform_owner') sub = '본사 관리자 · 정재오 님 — 입점 협력사 · 정산 · ELF-919 공통 곡 DB';
-    else if (store) sub = (role === 'staff' ? '마스터(진행 콘솔)' : '사장님') + ' · ' + esc(store.name) + (store.status !== 'active' ? ' · <b style="color:var(--red)">⏸ 일시 정지됨(본사)</b>' : '');
+    if (role === 'platform_owner') sub = '본사 관리자 — 입점 협력사 · 정산 · ELF-919 공통 곡 DB';
+    else if (store) sub = (role === 'staff' ? '마스터(진행 콘솔)' : '사장님') + ' · ' + esc(store.name) + (store.status !== 'active' ? ' · <b style="color:var(--red)">⏸ 일시 정지됨(본사)</b>' : '') + (S.mb ? ' · 🎊 멤버십 현황판' : '');
     var content = '';
     if (role === 'platform_owner') content = platformScreen();
     else content = storeScreen(store);
@@ -959,6 +985,8 @@
     return '<div class="fld-note" style="margin-bottom:4px">ELF-919 수록곡 ' + num(cat.length) + '곡 중 처음 15곡 — 검색어를 입력하면 바로 찾아요.</div>' + out.join('');
   }
   function bindMainInputs() {
+    var ms = $('mbSearch');
+    if (ms) ms.addEventListener('input', function () { S.mbSearch = ms.value || ''; mbRefreshList(); });
     var cs = $('catSearch');
     if (cs) cs.addEventListener('input', function () {
       var q = cs.value.trim(); var box = $('catResults'); if (!box) return;
@@ -974,6 +1002,7 @@
   /* ══════════════════════════ 협력사 매장 화면 ══════════════════════════ */
   function storeScreen(store) {
     if (!store) return '<div class="empty">매장 정보를 찾을 수 없어요. 역할을 다시 선택해 주세요.</div>';
+    if (S.role === 'store_owner' && S.mb) return mbScreen(store);
     if (S.role === 'staff' || S.tab === 'master') return masterHtml(store);
     if (S.tab === 'stats') return statsHtml(store);
     if (S.tab === 'settle') return settleHtml(store);
@@ -1032,12 +1061,13 @@
       '<p class="ps">' + esc(store.name) + ' · 대기 ' + ordered.length + '곡 + 가창 중 ' + (singing ? 1 : 0) + '곡</p>' +
       (store.status !== 'active' ? '<div class="hintbox warn"><b>⏸ 본사가 일시 정지한 매장입니다.</b> 손님 신청은 차단되고, 이미 들어온 곡 진행은 계속 쓸 수 있어요.</div>' : '') +
       '<a class="btn boardbtn wide lg" id="openBoardBtn" href="' + esc(boardUrl(store.slug)) + '" target="_blank" rel="noopener">📺 전광판 열기 <span style="font-size:12px;font-weight:700;opacity:.8">(TV 16:9 새 창)</span></a>' +
+      (isOwner ? '<button class="btn mb-entry wide lg" type="button" data-act="mb-open" id="mbEntryBtn">🎊 멤버십 · 단골 CRM 현황판 <span class="mb-entry-sub">(고객 명함 · 방문 기록 · 내 노래 보관함)</span></button>' : '') +
       '<div class="nowcard" id="nowCard">' + nowHtml + '</div>' +
       '<div class="nextcard" id="nextCard">' + nextHtml + '</div>' +
       fairCard +
       '<div class="sec"><div class="sec-h"><h2>대기 리스트</h2><span class="cnt">' + ordered.length + '곡 대기</span></div><div class="qlist" id="queueList">' + listHtml + '</div></div>' +
       '<button class="btn encore wide lg" type="button" style="margin-top:12px" data-act="encore-open" data-from="list">🔥 앵콜 즉시 추가 <span style="font-size:12px;font-weight:700;opacity:.85">(테이블 대기 제한 우회)</span></button>' +
-      (isOwner ? '<p class="foot">사장님 메뉴: 집계 · 정산 · QR · 이용료 · 설정은 아래 탭에서.</p>' : '') +
+      (isOwner ? '<p class="foot">사장님 메뉴: 멤버십(고객·명함·보관함) · 집계 · 정산 · QR · 이용료 · 설정은 아래 탭과 위 버튼에서.</p>' : '') +
       (S.role === 'staff' ? '<p class="foot">마스터 화면에는 정산·요금·매출·QR이 숨겨져 있습니다.</p>' : '');
   }
 
@@ -1217,8 +1247,888 @@
       '<div class="brow"><span class="k">매장명</span><span class="v">' + esc(store.name) + '</span></div>' +
       '<div class="brow"><span class="k">QR 주소 슬러그</span><span class="v">' + esc(store.slug) + '</span></div>' +
       '<div class="brow"><span class="k">테이블 수</span><span class="v">' + (store.table_count || 15) + '개</span></div>' +
-      '<div class="brow"><span class="k">본사 상태</span><span class="v">' + (store.status === 'active' ? '영업 중' : '⏸ 일시 정지') + '</span></div></div>';
+      '<div class="brow"><span class="k">본사 상태</span><span class="v">' + (store.status === 'active' ? '영업 중' : '⏸ 일시 정지') + '</span></div></div>' +
+      (S.role === 'store_owner' ? '<div class="card"><div class="ct">🎊 멤버십 · 단골 CRM</div>' +
+        '<p class="ps">손님 명함·방문 기록(날짜·테이블 번호)·내 노래 보관함(MP3·영상)·테이블별 멤버십 QR 카드를 한곳에서 관리합니다.</p>' +
+        '<button class="btn primary wide" type="button" data-act="mb-open" id="mbEntryBtn2">🎊 멤버십 현황판 열기</button></div>' : '');
   }
+
+  /* ══════════════════════════ 멤버십 · 단골 CRM + 내 노래 보관함 (존스뮤직라이브카페 1호점) ══════════════════════════
+   *  · 회원 식별 = store_id + 이름 + 전화번호 (4자리 PIN 없음, 둘 다 일치할 때만 본인 보관함)
+   *  · 테이블 번호(table_no)는 회원이 아니라 방문 기록·접속 로그·현재 세션에만 붙는다.
+   *  · 사장님: 현황판(요약 지표 4·검색·등급 필터·고객 상세 시트·CSV·일괄 MP3 자동 매칭)
+   *            테이블 6개 멤버십 QR 카드 + 인쇄 시트 → ?store=jones-live-cafe&table=1~6
+   *  · 손님  : 🎤 노래 신청(ELF-919) ↔ 🎧 내 노래 보관함(존스라이브 멤버십 등록: 이름+전화번호)
+   *  · 저장  : 체험(데모) 모드 = 브라우저 localStorage. 실전은 supabase/migration_jones_membership.sql 초안(미적용). */
+  var MB_LS = 'live7080_membership_v1';
+  var MB_TABLE_COUNT = 6;
+  var MB_JONES_ID = 'jones-live-cafe';
+  var MB_JONES_NAME = '존스뮤직라이브카페';
+  var MB_DEMO_NOTES = [
+    [523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 659.25, 783.99],
+    [440.00, 523.25, 659.25, 880.00, 659.25, 523.25, 493.88, 440.00],
+    [392.00, 493.88, 587.33, 783.99, 587.33, 493.88, 440.00, 392.00]
+  ];
+  var MBD = null;                                   /* 현재 매장 멤버십 DB(메모리) */
+  var MB_MEDIA_URLS = {};                           /* 이번 세션에서 첨부한 실제 파일 ObjectURL */
+  var MB_PENDING = { addCard: null, mediaFile: null };
+  var MB_AUDIO = { el: null, stop: null, ctx: null };
+  var MB_BATCH = null;                              /* 일괄 MP3 → 가창 로그 매칭 시트 상태 */
+
+  /* ── 매장 식별 · 저장 ── */
+  function mbStoreId(store) { return (store && store.slug === 'jones') ? MB_JONES_ID : String((store && store.id) || MB_JONES_ID); }
+  function mbStoreName(store) { return (store && store.name) ? String(store.name) : MB_JONES_NAME; }
+  function mbStoreParam(store) { return storeParamOf(store && store.slug); }
+  function mbLsKey(storeId) { return MB_LS + '_' + storeId; }
+  function mbNormPhone(s) { return String(s == null ? '' : s).replace(/\D/g, ''); }
+  function mbNormName(s) { return String(s == null ? '' : s).replace(/\s+/g, '').toLowerCase(); }
+  function mbTidy(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  function mbToday() { return ymd(new Date()); }
+  function mbFormatPhone(d) {
+    d = mbNormPhone(d);
+    if (d.length === 11) return d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7);
+    if (d.length === 10) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6);
+    return d;
+  }
+  function mbValidPhone(d) { return /^01\d{8,9}$/.test(d); }
+  function mbFmtSize(b) {
+    b = Number(b) || 0; if (!b) return '';
+    if (b < 1024) return b + 'B';
+    if (b < 1048576) return Math.round(b / 1024) + 'KB';
+    return (b / 1048576).toFixed(1) + 'MB';
+  }
+  /* 곡명 정규화 — 공백·문장부호·괄호 태그 제거 후 소문자 ("이등병의 편지 (Live)" → "이등병의편지") */
+  function mbTitleKey(t) {
+    return String(t == null ? '' : t).replace(/\([^)]*\)|\[[^\]]*\]/g, '').replace(/[\s·\-_.,!?'"’“”~:;\/]/g, '').toLowerCase();
+  }
+  function mbPad3(n) { n = Number(n) || 0; return n < 10 ? '00' + n : n < 100 ? '0' + n : '' + n; }
+
+  function mbNormalizeDB(o, id, name) {
+    o = o || {};
+    o.version = 1; o.store_id = o.store_id || id; o.store_name = o.store_name || name;
+    o.members = (o.members || []).map(function (m) {
+      m.store_id = m.store_id || o.store_id; m.store_name = m.store_name || o.store_name;
+      m.visits = m.visits || []; m.media = m.media || [];
+      m.org = m.org || ''; m.memo = m.memo || ''; m.fav = m.fav || ''; m.nick = m.nick || '';
+      m.consent = !!m.consent; m.cardDataUrl = m.cardDataUrl || null;
+      return m;
+    });
+    o.log = o.log || [];
+    return o;
+  }
+  function mbSeedDB(id, name) {
+    var seed = null;
+    if (id === MB_JONES_ID && typeof window.jonesSeedData === 'function') seed = window.jonesSeedData(new Date());
+    if (!seed) seed = { version: 1, store_id: id, store_name: name, members: [], log: [] };
+    return mbNormalizeDB(seed, id, name);
+  }
+  function mbLoadDB(id, name) {
+    try {
+      var raw = localStorage.getItem(mbLsKey(id));
+      if (raw) { var o = JSON.parse(raw); if (o && o.members && o.store_id === id) return mbNormalizeDB(o, id, name); }
+    } catch (e) { }
+    var seed = mbSeedDB(id, name);
+    try { localStorage.setItem(mbLsKey(id), JSON.stringify(seed)); } catch (e) { }
+    return seed;
+  }
+  function mbEnsure(store) {
+    var id = mbStoreId(store), name = mbStoreName(store);
+    if (MBD && S.mbStoreId === id) return MBD;
+    MBD = mbLoadDB(id, name); S.mbStoreId = id;
+    return MBD;
+  }
+  function mbReload(store) { S.mbStoreId = null; return mbEnsure(store); }
+  function mbSave() {
+    if (!MBD) return false;
+    try { localStorage.setItem(mbLsKey(MBD.store_id), JSON.stringify(MBD)); return true; }
+    catch (e) { toast('저장 공간이 부족해요. 명함 사진을 줄여 다시 시도해 주세요.'); return false; }
+  }
+
+  /* ── 회원 조회 (store_id + 이름 + 전화번호) ── */
+  function mbMemberById(id) {
+    if (!MBD) return null;
+    for (var i = 0; i < MBD.members.length; i++) if (String(MBD.members[i].id) === String(id)) return MBD.members[i];
+    return null;
+  }
+  function mbFindByPhone(digits) {
+    if (!MBD) return null;
+    for (var i = 0; i < MBD.members.length; i++) if (mbNormPhone(MBD.members[i].phone) === digits) return MBD.members[i];
+    return null;
+  }
+  /* 가창 로그의 닉네임(예: 첫잔·미소) ↔ 멤버십 회원 1:1 매칭(유일할 때만) */
+  function mbMemberByNick(nick) {
+    var n = mbNormName(nick); if (!n || !MBD) return '';
+    var hit = MBD.members.filter(function (m) { return m.nick && mbNormName(m.nick) === n; });
+    if (hit.length === 1) return hit[0].id;
+    var hit2 = MBD.members.filter(function (m) { return mbNormName(m.name) === n || mbNormName(String(m.name).replace(/\(.*?\)/g, '')) === n; });
+    return hit2.length === 1 ? hit2[0].id : '';
+  }
+  function mbGradeOf(m) { var v = (m && m.visits ? m.visits.length : 0); return v >= 5 ? 'VIP' : v >= 2 ? '단골' : '신규'; }
+  function mbGradeClass(g) { return g === 'VIP' ? 'g-vip' : g === '단골' ? 'g-reg' : 'g-new'; }
+  function mbLastVisit(m) {
+    var best = '';
+    (m.visits || []).forEach(function (v) { if (String(v.date || '') > best) best = String(v.date || ''); });
+    return best;
+  }
+  function mbLastTable(m) {
+    var best = '', bd = '';
+    (m.visits || []).forEach(function (v) { if (v.table && String(v.date || '') >= bd) { bd = String(v.date || ''); best = String(v.table); } });
+    return best;
+  }
+  function mbStats() {
+    var mm = ym(new Date()), visitsMonth = 0, media = 0, fam = 0, members = MBD ? MBD.members : [];
+    members.forEach(function (m) {
+      (m.visits || []).forEach(function (v) { if (String(v.date || '').slice(0, 7) === mm) visitsMonth++; });
+      media += (m.media || []).length;
+      var g = mbGradeOf(m); if (g === 'VIP' || g === '단골') fam++;
+    });
+    return { members: members.length, visitsMonth: visitsMonth, media: media, fam: fam };
+  }
+  function mbAddLog(type, memberId, table) {
+    if (!MBD) return;
+    MBD.log.unshift({ at: new Date().toISOString(), type: type, store_id: MBD.store_id, store_name: MBD.store_name, memberId: memberId || null, table: table ? String(table) : '' });
+    if (MBD.log.length > 200) MBD.log.length = 200;
+  }
+  function mbLastLog(memberId) {
+    if (!MBD) return null;
+    for (var i = 0; i < MBD.log.length; i++) if (String(MBD.log[i].memberId) === String(memberId)) return MBD.log[i];
+    return null;
+  }
+  function mbCreateMember(o) {
+    var m = {
+      id: uid('m'), store_id: MBD.store_id, store_name: MBD.store_name,
+      name: o.name, phone: o.phone, org: o.org || '', fav: o.fav || '', memo: o.memo || '', nick: o.nick || '',
+      consent: !!o.consent, cardDataUrl: o.cardDataUrl || null, createdAt: mbToday(), visits: [], media: []
+    };
+    if (o.addVisit !== false) {
+      m.visits.push({ id: uid('v'), store_id: MBD.store_id, date: mbToday(), song: o.visitSong || o.fav || '', memo: o.visitMemo || '', table: o.table ? String(o.table) : '' });
+    }
+    MBD.members.push(m);
+    return m;
+  }
+  function mbFilteredMembers() {
+    var q = String(S.mbSearch || '').trim().toLowerCase();
+    var qd = mbNormPhone(q);
+    var list = (MBD ? MBD.members : []).filter(function (m) {
+      if (S.mbFilter !== 'all' && mbGradeOf(m) !== S.mbFilter) return false;
+      if (!q) return true;
+      var hay = [m.name, m.org, m.fav, m.phone].join(' ').toLowerCase();
+      if (hay.indexOf(q) >= 0) return true;
+      if (qd.length >= 3 && (mbNormPhone(m.phone).indexOf(qd) >= 0 || String(m.phone).indexOf(q) >= 0)) return true;
+      return false;
+    });
+    var order = { 'VIP': 0, '단골': 1, '신규': 2 };
+    list.sort(function (a, b) {
+      var ga = order[mbGradeOf(a)], gb = order[mbGradeOf(b)];
+      if (ga !== gb) return ga - gb;
+      var la = mbLastVisit(a), lb = mbLastVisit(b);
+      if (la !== lb) return la < lb ? 1 : -1;
+      return String(a.name).localeCompare(String(b.name));
+    });
+    return list;
+  }
+
+  /* ── 미디어 재생 (실제 첨부 파일 ObjectURL 또는 WebAudio 데모 멜로디) ── */
+  function mbLocateMedia(mid) {
+    var members = MBD ? MBD.members : [];
+    for (var i = 0; i < members.length; i++) {
+      var list = members[i].media || [];
+      for (var j = 0; j < list.length; j++) if (String(list[j].id) === String(mid)) return { m: members[i], x: list[j] };
+    }
+    return null;
+  }
+  function mbStopPlayback() {
+    if (MB_AUDIO.el) { try { MB_AUDIO.el.pause(); } catch (e) { } MB_AUDIO.el = null; }
+    if (MB_AUDIO.stop) { try { MB_AUDIO.stop(); } catch (e) { } MB_AUDIO.stop = null; }
+    var prev = S.mbPlaying; S.mbPlaying = null;
+    if (prev) {
+      var el = document.querySelector('[data-act="mb-media-play"][data-id="' + prev + '"]');
+      if (el) { el.textContent = '▶ 재생'; el.setAttribute('aria-pressed', 'false'); el.classList.remove('primary'); el.classList.add('ghost'); }
+      var pl = $('mplayer-' + prev); if (pl) pl.innerHTML = '';
+    }
+  }
+  function mbPlayDemoTone(mid, onEnd, holder) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { if (holder) holder.textContent = '이 브라우저에서는 소리 재생을 지원하지 않아요.'; onEnd(); return; }
+    try {
+      if (!MB_AUDIO.ctx || MB_AUDIO.ctx.state === 'closed') MB_AUDIO.ctx = new AC();
+      if (MB_AUDIO.ctx.state === 'suspended' && MB_AUDIO.ctx.resume) { try { MB_AUDIO.ctx.resume(); } catch (e) { } }
+    } catch (e) { }
+    var seed = 0; for (var i = 0; i < String(mid).length; i++) seed += String(mid).charCodeAt(i);
+    var notes = MB_DEMO_NOTES[seed % MB_DEMO_NOTES.length];
+    var oscs = [];
+    try {
+      var t0 = MB_AUDIO.ctx.currentTime + 0.03;
+      notes.forEach(function (f, idx) {
+        var o = MB_AUDIO.ctx.createOscillator(), g = MB_AUDIO.ctx.createGain();
+        o.type = 'triangle'; o.frequency.value = f;
+        var st = t0 + idx * 0.22;
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.exponentialRampToValueAtTime(0.16, st + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.2);
+        o.connect(g); g.connect(MB_AUDIO.ctx.destination);
+        o.start(st); o.stop(st + 0.21);
+        oscs.push(o);
+      });
+    } catch (e) { }
+    if (holder) holder.innerHTML = '<div class="mb-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div><div class="mb-cap">🎵 데모 멜로디 재생 중…</div>';
+    var timer = setTimeout(function () { onEnd(); }, notes.length * 220 + 160);
+    MB_AUDIO.stop = function () { clearTimeout(timer); oscs.forEach(function (o) { try { o.stop(); } catch (e) { } }); };
+  }
+  function mbTogglePlay(mid) {
+    var loc = mbLocateMedia(mid); if (!loc) return;
+    if (S.mbPlaying === mid) { mbStopPlayback(); return; }
+    mbStopPlayback();
+    S.mbPlaying = mid;
+    var btn = document.querySelector('[data-act="mb-media-play"][data-id="' + mid + '"]');
+    if (btn) { btn.textContent = '⏹ 정지'; btn.setAttribute('aria-pressed', 'true'); btn.classList.remove('ghost'); btn.classList.add('primary'); }
+    var url = MB_MEDIA_URLS[mid];
+    var pl = $('mplayer-' + mid);
+    if (url) {
+      if (loc.x.kind === 'video') {
+        if (pl) pl.innerHTML = '<video class="mb-video" controls autoplay playsinline src="' + url + '"></video>';
+        var v = pl ? pl.querySelector('video') : null;
+        if (v) { v.addEventListener('ended', function () { if (S.mbPlaying === mid) mbStopPlayback(); }); }
+        else { mbStopPlayback(); }
+      } else {
+        try {
+          MB_AUDIO.el = new Audio(url);
+          MB_AUDIO.el.onended = function () { if (S.mbPlaying === mid) mbStopPlayback(); };
+          var pr = MB_AUDIO.el.play();
+          if (pr && pr.catch) pr.catch(function () { /* 자동재생 차단 시에도 상태 유지 */ });
+          if (pl) pl.innerHTML = '<audio class="mb-audio" controls src="' + url + '"></audio>';
+        } catch (e) { if (pl) pl.innerHTML = '<div class="mb-cap">첨부한 파일을 재생할 수 없어요.</div>'; }
+      }
+      return;
+    }
+    mbPlayDemoTone(mid, function () { if (S.mbPlaying === mid) mbStopPlayback(); }, pl);
+  }
+  function mbDownloadMedia(mid) {
+    var loc = mbLocateMedia(mid); if (!loc) return;
+    var url = MB_MEDIA_URLS[mid];
+    if (url) {
+      var a = document.createElement('a');
+      a.href = url; a.download = loc.x.fileName || (loc.x.title + (loc.x.kind === 'video' ? '.mp4' : '.mp3'));
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('다운로드를 시작했어요.');
+    } else {
+      toast('예시(데모) 음원이라 실제 파일은 아직 없어요. 사장님이 실제 MP3·영상을 올리면 받아갈 수 있어요.');
+    }
+  }
+
+  /* ── CSV 내보내기 · 이미지 축소 ── */
+  function mbCsvCell(v) {
+    var s = String(v == null ? '' : v);
+    if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+  function mbExportCsv() {
+    var store = currentStore(); if (!store) return;
+    mbEnsure(store);
+    var head = ['이름', '전화번호', '소속/직함', '등급', '방문 횟수', '최근 방문일', '애창곡', 'MP3 수', '영상 수', '개인정보 동의', '메모', '등록일', '매장ID', '매장명'];
+    var rows = [head];
+    MBD.members.forEach(function (m) {
+      var md = m.media || []; var mp3 = md.filter(function (x) { return x.kind === 'mp3'; }).length;
+      rows.push([m.name, m.phone, m.org, mbGradeOf(m), (m.visits || []).length, mbLastVisit(m), m.fav, mp3, md.length - mp3, m.consent ? '동의' : '미동의', m.memo, m.createdAt || '', m.store_id || MBD.store_id, m.store_name || MBD.store_name]);
+    });
+    var csv = '\ufeff' + rows.map(function (r) { return r.map(mbCsvCell).join(','); }).join('\r\n') + '\r\n';
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = mbStoreName(store) + '_멤버십_' + mbToday() + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) { } }, 5000);
+    toast('CSV 파일을 내려받았어요. (등록 멤버 ' + MBD.members.length + '명)');
+  }
+  function mbImageToDataUrl(file, cb) {
+    var fr = new FileReader();
+    fr.onerror = function () { cb(null); };
+    fr.onload = function () {
+      var img = new Image();
+      img.onerror = function () { cb(null); };
+      img.onload = function () {
+        try {
+          var max = 720; var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h) return cb(null);
+          var sc = Math.min(1, max / Math.max(w, h));
+          var c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
+          var cx = c.getContext('2d');
+          cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, c.width, c.height);
+          cx.drawImage(img, 0, 0, c.width, c.height);
+          cb(c.toDataURL('image/jpeg', 0.82));
+        } catch (e) { cb(null); }
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+  function mbResetDemo() {
+    var store = currentStore(); if (!store) return;
+    mbStopPlayback();
+    Object.keys(MB_MEDIA_URLS).forEach(function (k) { try { URL.revokeObjectURL(MB_MEDIA_URLS[k]); } catch (e) { } });
+    MB_MEDIA_URLS = {};
+    var id = mbStoreId(store), name = mbStoreName(store);
+    try { localStorage.removeItem(mbLsKey(id)); } catch (e) { }
+    MBD = mbSeedDB(id, name); S.mbStoreId = id;
+    try { localStorage.setItem(mbLsKey(id), JSON.stringify(MBD)); } catch (e) { }
+    S.mbResetArmed = false; S.mbSearch = ''; S.mbFilter = 'all'; S.mbForm = ''; MB_PENDING.mediaFile = null; MB_PENDING.addCard = null;
+    render();
+    toast('예시 데이터로 초기화했어요. (등록 멤버 ' + MBD.members.length + '명)');
+  }
+
+  /* ══════════════════════════ 사장님 — 멤버십 화면 ══════════════════════════ */
+  function mbSegHtml(v) {
+    return '<div class="seg mb-seg" role="tablist" aria-label="멤버십 메뉴">' + [['admin', '📊 현황판'], ['qr', '📱 테이블 QR'], ['export', '⬇ 내보내기']].map(function (x) {
+      return '<button type="button" role="tab" data-act="mb-view" data-view="' + x[0] + '" aria-pressed="' + (v === x[0] ? 'true' : 'false') + '">' + x[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function mbScreen(store) {
+    mbEnsure(store);
+    var v = (S.mb && S.mb.view) || 'admin';
+    var body;
+    if (v === 'qr') body = mbQrView(store);
+    else if (v === 'export') body = mbExportView(store);
+    else body = mbAdminView(store);
+    return '<div class="mb mb-view-' + v + '" data-mb-view="' + v + '">' +
+      '<div class="mb-top"><div class="pt">🎊 멤버십 · 단골 CRM</div>' +
+      '<p class="ps">' + esc(mbStoreName(store)) + ' — 손님 명함·방문 기록(날짜·테이블 번호)·내 노래 보관함(MP3·영상)을 한곳에서 관리합니다.</p>' +
+      mbSegHtml(v) + '</div>' + body + '</div>';
+  }
+  function mbStatCard(q, val, ic, id) {
+    return '<div class="mb-stat"><span class="mb-stat-q">' + esc(q) + '</span><b id="' + id + '">' + esc(val) + '</b><span class="mb-stat-ic" aria-hidden="true">' + ic + '</span></div>';
+  }
+  function mbEmptyListHtml() {
+    return '<div class="mb-empty"><div class="em-ic">🔎</div><p>조건에 맞는 고객이 없어요.</p><p class="fld-note">검색어나 등급 필터를 바꿔 보세요.</p></div>';
+  }
+  function mbMemberCardHtml(m) {
+    var g = mbGradeOf(m), v = (m.visits || []).length, md = m.media || [];
+    var mp3 = md.filter(function (x) { return x.kind === 'mp3'; }).length, vid = md.length - mp3;
+    var last = mbLastVisit(m);
+    var av = String(m.name || '?').replace(/\(.*$/, '').trim().slice(0, 1) || '?';
+    return '<button class="mb-mcard" type="button" data-act="mb-open-member" data-id="' + esc(m.id) + '" aria-label="' + esc(m.name) + ' 고객 상세 열기">' +
+      '<span class="mb-av ' + mbGradeClass(g) + '" aria-hidden="true">' + esc(av) + '</span>' +
+      '<span class="mb-mmain">' +
+        '<span class="mb-mname">' + esc(m.name) + ' <span class="mb-gbadge ' + mbGradeClass(g) + '">' + g + '</span></span>' +
+        '<span class="mb-mphone">' + esc(m.phone) + (m.org ? ' · ' + esc(m.org) : '') + '</span>' +
+        '<span class="mb-mfav">' + (m.fav ? '🎵 애창곡 · ' + esc(m.fav) : '🎵 애창곡 미입력') + '</span>' +
+      '</span>' +
+      '<span class="mb-mside"><span class="mb-mvisits">방문 ' + v + '회</span><span class="mb-mlast">' + (last ? '최근 ' + esc(last) : '방문 전') + '</span><span class="mb-mmedia">MP3 ' + mp3 + ' · 영상 ' + vid + '</span></span>' +
+    '</button>';
+  }
+  function mbRefreshList() {
+    if (!MBD) return;
+    var list = mbFilteredMembers();
+    var box = $('mbMemberList'); if (box) box.innerHTML = list.length ? list.map(mbMemberCardHtml).join('') : mbEmptyListHtml();
+    var c = $('mbListCount'); if (c) c.textContent = list.length + '명';
+  }
+  function mbBatchCard() {
+    return '<div class="card mb-batch" id="batchMatchCard">' +
+      '<div class="ct">🎚 일괄 MP3 → Live7080 가창 로그 자동 매칭 <span class="badge b-active">통합 동작</span></div>' +
+      '<p class="ps">영업 마감 후 ELF 반주기 녹음 MP3 여러 개를 한꺼번에 고르면, 파일명(<code>날짜_순번_곡명.mp3</code>)에서 날짜·순번·곡명을 읽어 그날 <b>Live7080 가창 로그</b>(누가 · 몇 번 테이블 · 무슨 곡)와 자동 대조해 각 손님의 <b>내 노래 보관함</b>으로 한 번에 배정합니다. 매칭되지 않은 파일은 사장님이 직접 골라 배정해요.</p>' +
+      '<div class="btnrow">' +
+        '<label class="btn primary sm mb-filebtn">📂 ELF 녹음 MP3 선택<input type="file" id="mbBatchFiles" data-mb-file="batch" accept="audio/mpeg,audio/*" multiple hidden></label>' +
+        '<button class="btn ghost sm" type="button" data-act="mb-batch-demo" id="mbBatchDemoBtn">🧪 예시 파일로 체험</button>' +
+      '</div>' +
+      '<div class="fld-note" style="margin-top:8px">체험(데모) 모드: 파일 내용은 저장하지 않고 파일명·크기만 보관함에 기록해요. 실서비스에서는 Private Storage(<code>cafe-media</code>)에 업로드되고 <code>source = live7080_match</code>로 저장됩니다.</div>' +
+    '</div>';
+  }
+  function mbAdminView(store) {
+    var st = mbStats(), list = mbFilteredMembers();
+    var chips = [['all', '전체'], ['신규', '신규'], ['단골', '단골'], ['VIP', 'VIP']].map(function (c) {
+      var cnt = c[0] === 'all' ? MBD.members.length : MBD.members.filter(function (m) { return mbGradeOf(m) === c[0]; }).length;
+      return '<button class="chip" type="button" data-act="mb-filter" data-grade="' + c[0] + '" aria-pressed="' + (S.mbFilter === c[0] ? 'true' : 'false') + '">' + c[1] + ' <b>' + cnt + '</b></button>';
+    }).join('');
+    return '<section class="mb-view" data-view="admin" aria-label="사장님 멤버십 현황판">' +
+      '<div class="mb-stats" id="mbStats">' +
+        mbStatCard('등록 멤버 수', st.members + '명', '👥', 'mbStatMembers') +
+        mbStatCard('이번 달 방문', st.visitsMonth + '회', '🗓', 'mbStatVisits') +
+        mbStatCard('보관된 MP3·영상', st.media + '개', '🎵', 'mbStatMedia') +
+        mbStatCard('VIP·단골 수', st.fam + '명', '⭐', 'mbStatFam') +
+      '</div>' +
+      '<div class="card mb-toolbar">' +
+        '<label class="mb-srch"><span aria-hidden="true">🔎</span><input id="mbSearch" type="search" inputmode="search" placeholder="이름·전화번호·애창곡·소속 검색" value="' + esc(S.mbSearch || '') + '" aria-label="고객 검색"></label>' +
+        '<div class="chips mb-chips" role="group" aria-label="등급 필터">' + chips + '</div>' +
+      '</div>' +
+      '<div class="mb-list-head"><span class="cnt" id="mbListCount">' + list.length + '명</span>' +
+        '<span class="mb-lh-btns"><button class="btn sm ghost" type="button" data-act="mb-csv" id="mbCsvBtn">⬇ CSV</button>' +
+        '<button class="btn sm primary" type="button" data-act="mb-add-open" id="mbAddBtn">+ 새 고객·명함 등록</button></span></div>' +
+      '<div id="mbMemberList" class="mb-mlist">' + (list.length ? list.map(mbMemberCardHtml).join('') : mbEmptyListHtml()) + '</div>' +
+      mbBatchCard() +
+      '<p class="foot">방문 5회 이상 VIP · 2회 이상 단골 · 그 외 신규로 자동 분류돼요. 회원은 <b>매장 + 이름 + 전화번호</b>로 고정되고, 테이블 번호는 방문마다 방문 기록에 남아요. 모든 예시 인물·번호는 가상입니다.</p>' +
+    '</section>';
+  }
+  function mbTableUrl(store, n) {
+    return baseUrl() + '?store=' + encodeURIComponent(mbStoreParam(store)) + '&table=' + n;
+  }
+  function mbQrView(store) {
+    var name = mbStoreName(store);
+    var cards = [];
+    for (var i = 1; i <= MB_TABLE_COUNT; i++) {
+      var url = mbTableUrl(store, i);
+      cards.push('<div class="mb-qrcard" data-mb-qr-table="' + i + '" data-url="' + esc(url) + '">' +
+        '<div class="mq-brand">' + esc(name) + '</div>' +
+        '<div class="mq-title">멤버십 &amp; 내 노래 보관함</div>' +
+        '<div class="mq-table">TABLE ' + i + '</div>' +
+        '<div class="mq-qr">' + qrSvg(url) + '</div>' +
+        '<div class="mq-cap">QR 스캔 → <b>존스라이브 멤버십 등록</b><br>이름·전화번호로 내 노래 다시 듣기</div>' +
+        '<div class="mq-url">' + esc(url) + '</div>' +
+      '</div>');
+    }
+    return '<div class="card mb-qrinfo">' +
+        '<div class="ct">📱 테이블별 멤버십 QR 카드 <span class="cnt">1번~' + MB_TABLE_COUNT + '번 · ' + MB_TABLE_COUNT + '장</span></div>' +
+        '<p class="ps">테이블마다 QR가 달라요. 손님이 스캔하면 상단에 <b>' + esc(name) + ' · N번 테이블</b> 배지가 뜨고, 그 자리에서 <b>존스라이브 멤버십 등록</b>(이름+전화번호)과 <b>내 노래 보관함</b>이 열립니다.</p>' +
+        '<button class="btn primary wide" type="button" data-act="mb-qr-print" id="mbQrPrintBtn">🖨 QR 카드 6장 인쇄하기</button>' +
+        '<div class="fld-note" style="margin-top:6px">QR 주소: ' + esc(baseUrl()) + '?store=' + esc(mbStoreParam(store)) + '&amp;table=1 ~ ' + MB_TABLE_COUNT + ' — 인쇄 시 QR 카드 6장만 출력돼요.</div>' +
+      '</div>' +
+      '<div class="mb-qrgrid mb-qrprint" id="mbQrPrintSheet">' + cards.join('') + '</div>';
+  }
+  function mbExportView(store) {
+    var st = mbStats();
+    return '<section class="mb-view" data-view="export">' +
+      '<div class="card"><div class="ct">⬇ 멤버십 CSV 내보내기 <span class="cnt">등록 멤버 ' + st.members + '명 · 방문 기록 포함</span></div>' +
+        '<p class="ps">고객 명단을 <b>UTF-8 BOM CSV</b>로 내려받아 엑셀에서 바로 열 수 있어요. (이름·전화번호·등급·방문 횟수·최근 방문일·애창곡·MP3/영상 수·동의·메모·매장 정보)</p>' +
+        '<button class="btn primary wide" type="button" data-act="mb-csv" id="mbCsvBtn2">⬇ CSV 내보내기</button></div>' +
+      '<div class="card"><div class="ct">🔐 Supabase 실전 연동 안내 <span class="badge b-requested">초안 · 라이브 DB 미적용</span></div>' +
+        '<ol class="mb-steps">' +
+          '<li><code>supabase/migration_jones_membership.sql</code> 초안을 SQL Editor에서 실행합니다. <b>(공개 저장소에 포함 · 라이브 DB에는 아직 적용하지 않음)</b></li>' +
+          '<li>Storage에 Private 버킷 <code>cafe-media</code> — 경로 <code>{store_id}/members/{member_id}/…</code></li>' +
+          '<li>RLS: owner(사장님)만 자기 매장(<code>store_id</code>) 전체 열람 · 손님은 <code>cafe_member_login(p_store_id, p_name, p_phone)</code> RPC로 본인 데이터만</li>' +
+          '<li>실제 MP3·영상 재생·다운로드는 Edge Function이 이름+전화번호를 검증한 뒤 단기 signed URL로 내려줍니다.</li>' +
+        '</ol>' +
+        '<div class="fld-note" style="margin-top:8px">이름+전화번호 방식은 초간단 현장 UX용이에요. 고보안이 필요하면 SMS OTP·PIN 옵션을 추가할 수 있어요.</div></div>' +
+      '<div class="card"><div class="ct">🧪 체험(데모) 데이터</div>' +
+        '<p class="ps">모든 예시 인물·전화번호는 가상(010-0000-xxxx)이며 이 브라우저에만 저장됩니다.</p>' +
+        '<div class="btnrow"><button class="btn ' + (S.mbResetArmed ? 'danger' : 'ghost') + ' grow" type="button" data-act="mb-reset-demo" id="mbResetBtn">' + (S.mbResetArmed ? '⚠ 한 번 더 누르면 초기화' : '🗑 예시 데이터 초기화') + '</button>' +
+        '<button class="btn ghost grow" type="button" data-act="mb-exit" id="mbExitBtn">🎛 진행 콘솔로 돌아가기</button></div>' +
+        (S.mbResetArmed ? '<div class="hintbox warn" style="margin:8px 0 0">한 번 더 누르면 지금까지 등록한 고객·방문·보관함이 모두 지워지고 처음 예시 상태(7명)로 돌아가요.</div>' : '') +
+      '</div>' +
+    '</section>';
+  }
+
+  /* ── 고객 상세 시트 · 새 고객 등록 시트 ── */
+  function mbSheetHead(title) {
+    return '<div class="sheet-h"><h2 id="sheetTitle">' + title + '</h2><button class="x" type="button" data-act="close-sheet" aria-label="닫기">✕</button></div>';
+  }
+  function mbVirtualCardSvg(m) {
+    var nm = String(m.name || '').replace(/\(.*\)$/, '').trim() || String(m.name || '');
+    var org = m.org || ((MBD ? MBD.store_name : MB_JONES_NAME) + ' 멤버');
+    var gid = 'mbcg-' + esc(m.id);
+    return '<svg class="bizcard-svg" viewBox="0 0 340 200" role="img" aria-label="' + esc(m.name) + ' 가상 명함">' +
+      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#241c3d"/><stop offset="1" stop-color="#4a2f5c"/></linearGradient></defs>' +
+      '<rect x="0" y="0" width="340" height="200" rx="16" fill="url(#' + gid + ')"/>' +
+      '<circle cx="300" cy="36" r="46" fill="#c9a227" opacity="0.28"/>' +
+      '<text x="24" y="40" fill="#e8c968" font-size="11" font-weight="700" letter-spacing="1.5">JONES MUSIC LIVE CAFE</text>' +
+      '<text x="24" y="96" fill="#ffffff" font-size="30" font-weight="800">' + esc(nm) + '</text>' +
+      '<text x="24" y="124" fill="#d9d3ea" font-size="13">' + esc(org) + '</text>' +
+      '<line x1="24" y1="146" x2="170" y2="146" stroke="#e8c968" stroke-width="1.5"/>' +
+      '<text x="24" y="172" fill="#ffffff" font-size="13">' + esc(m.phone) + '</text>' +
+      '<text x="296" y="178" fill="#e8c968" font-size="22">♪</text>' +
+    '</svg>';
+  }
+  function mbMediaCardHtml(x) {
+    var kindLbl = x.kind === 'video' ? '공연 영상' : 'ELF MP3';
+    var kindCls = x.kind === 'video' ? 'k-video' : 'k-mp3';
+    var meta = x.fileName ? esc(x.fileName) + (x.size ? ' · ' + mbFmtSize(x.size) : '') + (x.source === 'live7080_match' ? ' · Live7080 가창 로그 자동 매칭' : ' · 첨부 파일') : '데모 음원 · 짧은 멜로디';
+    var isPlaying = S.mbPlaying === x.id;
+    return '<div class="mb-media ' + (x.kind === 'video' ? 'is-video' : 'is-mp3') + '" data-media-id="' + esc(x.id) + '">' +
+      '<div class="mb-mc-top"><span class="mb-kbadge ' + kindCls + '">' + (x.kind === 'video' ? '🎬' : '🎤') + ' ' + kindLbl + '</span><span class="mb-mc-date">' + esc(x.date || '') + '</span></div>' +
+      '<div class="mb-mc-title">' + esc(x.title) + '</div>' +
+      '<div class="mb-mc-meta">' + meta + '</div>' +
+      '<div class="mb-mc-acts">' +
+        '<button class="btn ' + (isPlaying ? 'primary' : 'ghost') + ' sm" type="button" data-act="mb-media-play" data-id="' + esc(x.id) + '" aria-pressed="' + (isPlaying ? 'true' : 'false') + '">' + (isPlaying ? '⏹ 정지' : '▶ 재생') + '</button>' +
+        '<button class="btn ghost sm" type="button" data-act="mb-media-dl" data-id="' + esc(x.id) + '">⬇ 다운로드</button>' +
+      '</div>' +
+      '<div class="mb-mc-player" id="mplayer-' + esc(x.id) + '"></div>' +
+    '</div>';
+  }
+  function mbMemberSheetHtml(m) {
+    var g = mbGradeOf(m), v = m.visits || [], md = m.media || [];
+    var ll = mbLastLog(m.id);
+    var visSorted = v.slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    var medSorted = md.slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    var visitForm = S.mbForm === 'visit' ?
+      '<form class="mb-inline-form" id="visitForm" data-act="mb-visit-add" novalidate>' +
+        '<div class="mb-if-row"><label class="fld"><span>날짜</span><input id="vf-date" type="date" value="' + mbToday() + '"></label><label class="fld"><span>노래</span><input id="vf-song" type="text" placeholder="예: 이등병의 편지"></label></div>' +
+        '<div class="mb-if-row"><label class="fld"><span>메모</span><input id="vf-memo" type="text" placeholder="예: 앵콜 2곡"></label><label class="fld"><span>테이블</span><select id="vf-table"><option value="">-</option>' + [1, 2, 3, 4, 5, 6].map(function (n) { return '<option value="' + n + '"' + (String(S.guest ? S.guest.table : '') === String(n) ? ' selected' : '') + '>' + n + '번</option>'; }).join('') + '</select></label></div>' +
+        '<div class="err" id="vf-err" role="alert" hidden></div>' +
+        '<div class="btnrow"><button class="btn primary sm" type="submit">방문 기록 저장</button><button class="btn ghost sm" type="button" data-act="mb-visit-toggle">취소</button></div>' +
+      '</form>' : '';
+    var mediaForm = S.mbForm === 'media' ?
+      '<form class="mb-inline-form" id="mediaForm" data-act="mb-media-add" novalidate>' +
+        '<label class="fld"><span>곡명</span><input id="mf-title" type="text" placeholder="예: 이등병의 편지 (ELF 반주기 녹음)"></label>' +
+        '<label class="fld"><span>종류</span><select id="mf-kind"><option value="mp3">ELF MP3 (반주기 녹음)</option><option value="video">공연 영상</option></select></label>' +
+        '<div class="fld"><span>파일 선택 (MP3·MP4 등)</span><span class="mb-file-row"><label class="btn ghost sm mb-filebtn">📎 파일 선택<input id="mf-file" type="file" accept="audio/*,video/*" data-mb-file="media-file" hidden></label><span class="mb-file-name" id="mfName">' + (MB_PENDING.mediaFile ? esc(MB_PENDING.mediaFile.name) : '선택 안 함 (데모 음원)') + '</span></span></div>' +
+        '<div class="hintbox" style="margin:4px 0 0">파일을 고르지 않으면 <b>데모 음원</b>으로 보관함에 올라가요. 고른 파일은 이 브라우저 세션에서 바로 재생·다운로드할 수 있어요.</div>' +
+        '<div class="err" id="mf-err" role="alert" hidden></div>' +
+        '<div class="btnrow"><button class="btn primary sm" type="submit">보관함에 올리기</button><button class="btn ghost sm" type="button" data-act="mb-media-toggle">취소</button></div>' +
+      '</form>' : '';
+    return '<div class="mb-sheet" data-mb-sheet="member" data-member-id="' + esc(m.id) + '">' +
+      mbSheetHead('👤 ' + esc(m.name) + ' <span class="mb-gbadge ' + mbGradeClass(g) + '">' + g + '</span>') +
+      '<div class="mb-bizcard">' + (m.cardDataUrl ? '<img class="mb-bizcard-img" src="' + m.cardDataUrl + '" alt="' + esc(m.name) + ' 명함 사진">' : mbVirtualCardSvg(m)) + '</div>' +
+      '<div class="btnrow"><label class="btn ghost sm mb-filebtn">📷 새 명함 사진 첨부<input type="file" accept="image/*" id="md-card" data-mb-file="member-card" hidden></label>' + (m.cardDataUrl ? '<button class="btn ghost sm" type="button" data-act="mb-card-reset">기본 가상 명함으로 되돌리기</button>' : '') + '</div>' +
+      '<div class="mb-info-grid">' +
+        '<div><span>전화번호</span><b>' + esc(m.phone) + '</b></div>' +
+        '<div><span>최근 접속</span><b>' + (ll ? esc(String(ll.at).slice(0, 10)) + (ll.table ? ' · ' + esc(ll.table) + '번 테이블' : '') + ' (' + (ll.type === 'auto_register' ? '자동 등록' : ll.type === 'register' ? '가입' : '접속') + ')' : '기록 없음') + '</b></div>' +
+        '<div><span>매장</span><b>' + esc(MBD.store_name) + ' <small>(' + esc(MBD.store_id) + ')</small></b></div>' +
+        '<div><span>등록일</span><b>' + esc(m.createdAt || '-') + '</b></div>' +
+      '</div>' +
+      '<div class="mb-form-box">' +
+        '<label class="fld"><span>소속 / 직함</span><input id="md-org" type="text" value="' + esc(m.org) + '" placeholder="예: 서구 음악학원"></label>' +
+        '<label class="fld"><span>애창곡</span><input id="md-fav" type="text" value="' + esc(m.fav) + '" placeholder="예: 이등병의 편지"></label>' +
+        '<label class="fld"><span>메모</span><input id="md-memo" type="text" value="' + esc(m.memo) + '" placeholder="예: 주말 저녁 자주 옴"></label>' +
+        '<label class="mb-check"><input id="md-consent" type="checkbox"' + (m.consent ? ' checked' : '') + '> <span>개인정보/연락처 수집 동의</span></label>' +
+        '<button class="btn ghost sm" type="button" data-act="mb-info-save" id="mbInfoSaveBtn">정보 저장</button>' +
+      '</div>' +
+      '<div class="mb-sheet-sec">' +
+        '<div class="mb-ss-h"><h3>🗓 방문 기록 <span class="cnt" id="mbVisitCount">' + v.length + '회</span></h3><button class="btn primary sm" type="button" data-act="mb-visit-toggle" id="mbVisitToggle">' + (S.mbForm === 'visit' ? '닫기' : '+ 방문 기록 추가') + '</button></div>' +
+        visitForm +
+        (visSorted.length ? '<ul class="mb-vrows" id="visitRows">' + visSorted.map(function (x) {
+          return '<li><span class="mb-vr-d">' + esc(x.date || '') + '</span><span class="mb-vr-b"><b>' + esc(x.song || '노래 미기록') + '</b>' + (x.memo ? ' · ' + esc(x.memo) : '') + (x.table ? ' <span class="mb-vr-t">' + esc(x.table) + '번 테이블</span>' : '') + '</span></li>';
+        }).join('') + '</ul>' : '<div class="empty sm" id="visitEmpty">아직 방문 기록이 없어요.</div>') +
+      '</div>' +
+      '<div class="mb-sheet-sec">' +
+        '<div class="mb-ss-h"><h3>🎵 MP3·영상 보관함 <span class="cnt" id="mbMemberMediaCount">' + md.length + '개</span></h3><button class="btn primary sm" type="button" data-act="mb-media-toggle" id="mbMediaToggle">' + (S.mbForm === 'media' ? '닫기' : '+ MP3/영상 업로드') + '</button></div>' +
+        mediaForm +
+        (medSorted.length ? '<div class="mb-vlist" id="memberMedia">' + medSorted.map(function (x) { return mbMediaCardHtml(x); }).join('') + '</div>' : '<div class="empty sm" id="mediaEmpty">아직 보관된 MP3·영상이 없어요.</div>') +
+      '</div>' +
+    '</div>';
+  }
+  function openMbMemberSheet(id, keepForm) {
+    var store = currentStore(); if (!store) return;
+    mbEnsure(store);
+    if (!keepForm) S.mbForm = '';
+    var m = mbMemberById(id);
+    var html;
+    if (!m) html = '<div class="mb-sheet" data-mb-sheet="member">' + mbSheetHead('고객 정보를 찾을 수 없어요') + '<button class="btn ghost" type="button" data-act="close-sheet">닫기</button></div>';
+    else html = mbMemberSheetHtml(m);
+    openSheet(html, { t: 'mbMember', id: id });
+  }
+  function mbRedrawSheet() {
+    var k = S.sheetKey; if (!k) return;
+    if (k.t === 'mbMember') openMbMemberSheet(k.id, true);
+    else if (k.t === 'mbBatch') drawMbBatchSheet();
+  }
+  function openMbAddSheet() {
+    var store = currentStore(); if (!store) return;
+    mbEnsure(store);
+    MB_PENDING.addCard = null;
+    var html = '<div class="mb-sheet" data-mb-sheet="addMember">' +
+      mbSheetHead('🪪 새 고객·명함 등록') +
+      '<p class="sh-sub">사장님이 받은 명함을 바로 멤버십에 등록해요. 이름과 전화번호가 손님의 보관함 열쇠가 됩니다.</p>' +
+      '<form class="mb-form" id="addMemberForm" data-act="mb-add-member" novalidate>' +
+        '<label class="fld"><span>이름 *</span><input id="am-name" type="text" placeholder="예: 홍길동"></label>' +
+        '<label class="fld"><span>전화번호 *</span><input id="am-phone" type="tel" placeholder="010-0000-xxxx"></label>' +
+        '<label class="fld"><span>소속 / 직함 (선택)</span><input id="am-org" type="text"></label>' +
+        '<label class="fld"><span>애창곡 (선택)</span><input id="am-fav" type="text"></label>' +
+        '<label class="fld"><span>메모 (선택)</span><input id="am-memo" type="text"></label>' +
+        '<div class="fld"><span>명함 사진 (선택)</span><span class="mb-file-row"><label class="btn ghost sm mb-filebtn">📷 사진 선택<input id="am-card" type="file" accept="image/*" data-mb-file="add-card" hidden></label><span class="mb-file-name" id="amCardName">선택 안 함</span></span></div>' +
+        '<div class="mb-card-prev" id="amCardPrev"></div>' +
+        '<label class="mb-check"><input id="am-consent" type="checkbox"> <span>개인정보/연락처 수집 동의</span></label>' +
+        '<label class="mb-check"><input id="am-visit" type="checkbox" checked> <span>오늘 첫 방문으로 기록</span></label>' +
+        '<div class="err" id="am-err" role="alert" hidden></div>' +
+        '<div class="btnrow"><button class="btn primary grow" type="submit" id="amSubmitBtn">멤버십 등록</button><button class="btn ghost" type="button" data-act="close-sheet">취소</button></div>' +
+      '</form></div>';
+    openSheet(html, { t: 'mbAddMember' });
+  }
+  function mbSheetErr(id, msg) {
+    var el = $(id); if (el) { el.textContent = msg; el.hidden = false; }
+  }
+  function mbSubmitAddMember() {
+    var nameT = mbTidy(val('am-name')), digits = mbNormPhone(val('am-phone'));
+    if (nameT.length < 2) return mbSheetErr('am-err', '이름을 2자 이상 입력해 주세요.');
+    if (!mbValidPhone(digits)) return mbSheetErr('am-err', '전화번호 형식이 올바르지 않아요. 예: 010-0000-xxxx');
+    if (mbFindByPhone(digits)) return mbSheetErr('am-err', '이미 등록된 전화번호예요. 고객 목록에서 확인해 주세요.');
+    var consent = !!($('am-consent') && $('am-consent').checked);
+    if (!consent) return mbSheetErr('am-err', '개인정보/연락처 수집 동의에 체크해 주세요.');
+    var addVisit = !!($('am-visit') && $('am-visit').checked);
+    var m = mbCreateMember({
+      name: nameT, phone: mbFormatPhone(digits), org: mbTidy(val('am-org')), fav: mbTidy(val('am-fav')), memo: mbTidy(val('am-memo')),
+      consent: true, cardDataUrl: MB_PENDING.addCard || null, addVisit: addVisit, table: '', visitMemo: '명함 등록'
+    });
+    mbAddLog('register', m.id, '');
+    mbSave();
+    S.mbForm = ''; MB_PENDING.addCard = null;
+    closeSheet(); render();
+    toast(m.name + ' 님을 멤버십에 등록했어요.');
+  }
+  function mbSubmitVisit() {
+    var k = S.sheetKey; var m = (k && k.t === 'mbMember') ? mbMemberById(k.id) : null; if (!m) return;
+    var date = val('vf-date') || mbToday();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return mbSheetErr('vf-err', '날짜를 선택해 주세요.');
+    var song = mbTidy(val('vf-song')), memo = mbTidy(val('vf-memo')), table = val('vf-table');
+    m.visits.push({ id: uid('v'), store_id: MBD.store_id, date: date, song: song, memo: memo, table: String(table || '') });
+    mbSave(); S.mbForm = '';
+    mbRedrawSheet();
+    toast('방문 기록을 추가했어요. (총 ' + m.visits.length + '회)');
+  }
+  function mbSubmitMedia() {
+    var k = S.sheetKey; var m = (k && k.t === 'mbMember') ? mbMemberById(k.id) : null; if (!m) return;
+    var title = mbTidy(val('mf-title'));
+    var kind = val('mf-kind') === 'video' ? 'video' : 'mp3';
+    if (title.length < 1) return mbSheetErr('mf-err', '곡명을 입력해 주세요.');
+    var file = MB_PENDING.mediaFile || null;
+    var id = uid('x');
+    var item = { id: id, store_id: MBD.store_id, title: title, kind: kind, date: mbToday(), fileName: file ? file.name : '', size: file ? file.size : 0, mime: file ? file.type : '', isDemo: !file, source: file ? 'upload' : 'demo' };
+    if (file) { try { MB_MEDIA_URLS[id] = URL.createObjectURL(file); } catch (e) { } }
+    m.media.push(item);
+    mbSave(); S.mbForm = ''; MB_PENDING.mediaFile = null;
+    mbRedrawSheet();
+    toast(file ? '실제 파일을 보관함에 올렸어요.' : '데모 음원으로 보관함에 올렸어요.');
+  }
+  function mbSaveInfo() {
+    var k = S.sheetKey; var m = (k && k.t === 'mbMember') ? mbMemberById(k.id) : null; if (!m) return;
+    m.org = mbTidy(val('md-org')); m.fav = mbTidy(val('md-fav')); m.memo = mbTidy(val('md-memo'));
+    m.consent = !!($('md-consent') && $('md-consent').checked);
+    mbSave(); mbRedrawSheet(); toast('고객 정보를 저장했어요.');
+  }
+  function mbCardReset() {
+    var k = S.sheetKey; var m = (k && k.t === 'mbMember') ? mbMemberById(k.id) : null; if (!m) return;
+    m.cardDataUrl = null; mbSave(); mbRedrawSheet(); toast('기본 가상 명함으로 되돌렸어요.');
+  }
+
+  /* ══════════════════════════ 일괄 MP3 → Live7080 가창 로그 자동 매칭 ══════════════════════════
+   * 파일명 규칙: YYYYMMDD_순번_곡명.mp3 / YYYY-MM-DD_순번_곡명.mp3 / 순번_곡명.mp3 / 곡명.mp3 (날짜=오늘 또는 파일 수정시각)
+   * 1순위 곡명 일치(높음) → 2순위 순번 일치(보통) → 그 외 미매칭(사장님 수동 선택) */
+  function mbUsedLogKeys() {
+    var set = {};
+    (MBD ? MBD.members : []).forEach(function (m) { (m.media || []).forEach(function (x) { if (x.logKey) set[x.logKey] = 1; }); });
+    return set;
+  }
+  function mbPlayLog(store) {
+    var used = mbUsedLogKeys();
+    var done = requestsOf(store.id).filter(function (r) { return r.status === 'done' && r.done_at; });
+    done.sort(function (a, b) { return new Date(a.done_at) - new Date(b.done_at); });
+    var seqByDate = {}, out = [];
+    done.forEach(function (r) {
+      var d = ymd(new Date(r.done_at));
+      seqByDate[d] = (seqByDate[d] || 0) + 1;
+      var key = store.id + '|' + r.id;
+      out.push({
+        key: key, id: r.id, played_at: r.done_at, date: d, seq: seqByDate[d],
+        table_no: String(r.table_no), guest: r.nickname || '', title: r.title, title_key: mbTitleKey(r.title),
+        elf_no: r.elf_no || '', used: !!used[key], memberId: mbMemberByNick(r.nickname)
+      });
+    });
+    return out;
+  }
+  function mbParseFileName(name, mtime) {
+    var base = String(name || '').replace(/\.[A-Za-z0-9]{2,5}$/, '');
+    var date = ymd(new Date(mtime || Date.now()));
+    var seq = null, title = base;
+    var m = base.match(/^(\d{4})[-_]?(\d{2})[-_]?(\d{2})[\s_\-]+(\d{1,3})[\s_\-]+(.+)$/);
+    if (m && m[2] >= '01' && m[2] <= '12' && m[3] >= '01' && m[3] <= '31') {
+      date = m[1] + '-' + m[2] + '-' + m[3]; seq = Number(m[4]); title = m[5];
+    } else {
+      m = base.match(/^(\d{1,3})[\s_\-]+(.+)$/);
+      if (m) { seq = Number(m[1]); title = m[2]; }
+    }
+    title = mbTidy(title.replace(/_/g, ' '));
+    return { name: String(name || ''), date: date, seq: seq, title: title, title_key: mbTitleKey(title) };
+  }
+  function mbBatchBuild(store, fileList) {
+    mbEnsure(store);
+    var log = mbPlayLog(store);
+    var parsed = [];
+    for (var fi = 0; fi < fileList.length; fi++) {
+      var f = fileList[fi] || {};
+      var p = mbParseFileName(f.name, f.mtime);
+      p.size = Number(f.size) || 0; p.mime = f.mime || '';
+      parsed.push(p);
+    }
+    var byDate = {};
+    parsed.forEach(function (x) { (byDate[x.date] = byDate[x.date] || []).push(x); });
+    var rows = [];
+    Object.keys(byDate).sort().forEach(function (date) {
+      var list = byDate[date].slice().sort(function (a, b) { return (a.seq == null ? 999 : a.seq) - (b.seq == null ? 999 : b.seq) || a.name.localeCompare(b.name); });
+      var queue = log.filter(function (l) { return l.date === date && !l.used; });
+      list.forEach(function (x) {
+        var hit = null, conf = 'none';
+        if (x.title_key) {
+          for (var i = 0; i < queue.length; i++) { if (!queue[i].used && queue[i].title_key === x.title_key) { hit = queue[i]; break; } }
+          if (hit) conf = 'high';
+        }
+        if (!hit && x.seq != null) {
+          for (var j = 0; j < queue.length; j++) { if (!queue[j].used && queue[j].seq === x.seq) { hit = queue[j]; break; } }
+          if (hit) conf = 'medium';
+        }
+        if (hit) hit.used = true;
+        rows.push({ file: x, log: hit, confidence: conf, memberId: hit ? (hit.memberId || '') : '' });
+      });
+    });
+    return rows;
+  }
+  function mbBatchDemo() {
+    var store = currentStore(); if (!store) return;
+    mbEnsure(store);
+    var log = mbPlayLog(store).filter(function (l) { return l.date === mbToday() && !l.used; });
+    var comp = mbToday().replace(/-/g, '');
+    var files = [];
+    for (var i = 0; i < Math.min(3, log.length); i++) {
+      files.push({ name: comp + '_' + mbPad3(i + 1) + '_' + String(log[i].title).replace(/\s+/g, '') + '.mp3', size: 3200000 + i * 41000, mime: 'audio/mpeg', mtime: Date.now() });
+    }
+    files.push({ name: comp + '_099_아직부르지않은곡.mp3', size: 2980000, mime: 'audio/mpeg', mtime: Date.now() });
+    MB_BATCH = { rows: mbBatchBuild(store, files), storeId: store.id };
+    drawMbBatchSheet();
+  }
+  function drawMbBatchSheet() {
+    var store = currentStore(); if (!store || !MB_BATCH) return;
+    mbEnsure(store);
+    var rows = MB_BATCH.rows;
+    var matched = rows.filter(function (r) { return !!r.log; }).length, none = rows.length - matched;
+    var members = MBD.members.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    var rowsHtml = rows.map(function (r, i) {
+      var f = r.file, lg = r.log;
+      var confLbl = r.confidence === 'high' ? '높음' : r.confidence === 'medium' ? '보통' : '미매칭';
+      var opts = '<option value="">— 회원 선택 —</option>' + members.map(function (m) {
+        return '<option value="' + esc(m.id) + '"' + (String(r.memberId) === String(m.id) ? ' selected' : '') + '>' + esc(m.name) + ' · ' + esc(m.phone) + '</option>';
+      }).join('');
+      return '<div class="mb-brow" data-brow="' + i + '" data-conf="' + r.confidence + '">' +
+        '<label class="mb-bchk"><input type="checkbox" data-batch-check="' + i + '" checked aria-label="' + esc(f.name) + ' 배정"></label>' +
+        '<div class="mb-bmain">' +
+          '<div class="mb-bt">' + esc(f.name) + '</div>' +
+          '<div class="mb-bs">📅 ' + esc(f.date) + ' · 순번 ' + (f.seq == null ? '—' : f.seq) + ' · 🎵 ' + esc(f.title || '(곡명 없음)') + (f.size ? ' · ' + mbFmtSize(f.size) : '') + '</div>' +
+          '<div class="mb-bm ' + (lg ? 'ok' : 'no') + '">' + (lg ? ('→ 매칭: <b>' + esc(lg.table_no) + '번 테이블 · ' + esc(lg.guest || '손님') + ' · ' + esc(hhmm(lg.played_at)) + '</b> · ' + esc(lg.title) + ' · 신뢰도 <b>' + confLbl + '</b>' + (r.confidence === 'medium' && f.title_key !== lg.title_key ? ' (순번 일치 · 곡명 다름)' : '')) : '→ 미매칭 — 손님과 곡명을 직접 골라 주세요.') + '</div>' +
+          '<div class="mb-brow-ctl"><label class="mb-bsel"><span>보관함 주인</span><select data-batch-member="' + i + '">' + opts + '</select></label>' +
+          (lg ? '' : '<label class="mb-bsel"><span>곡명</span><input type="text" data-batch-title="' + i + '" value="' + esc(f.title || '') + '" placeholder="곡명 입력"></label>') +
+          '</div>' +
+        '</div></div>';
+    }).join('');
+    var html = '<div class="mb-sheet" data-mb-sheet="batch">' + mbSheetHead('🎚 일괄 MP3 → 가창 로그 자동 매칭') +
+      '<p class="sh-sub">ELF 반주기 녹음 MP3 여러 개를 고르면 파일명에서 <b>날짜·순번·곡명</b>을 읽어 그날 Live7080 가창 로그와 자동 대조합니다. 예: <code>' + esc(mbToday().replace(/-/g, '')) + '_001_곡명.mp3</code></p>' +
+      '<div class="mb-bsum" id="mbBatchSummary">파일 <b>' + rows.length + '</b>개 · 자동 매칭 <b>' + matched + '</b>개 · 미매칭 <b>' + none + '</b>개</div>' +
+      '<div class="hintbox" style="margin:8px 0">🧪 <b>체험(데모) 모드</b> — 파일 내용은 저장하지 않고 파일명·크기만 보관함에 기록해요. 실서비스에서는 Private Storage에 업로드되고 <code>cafe_media.source = live7080_match</code>로 저장됩니다.</div>' +
+      '<div class="mb-blist" id="mbBatchList">' + (rows.length ? rowsHtml : '<div class="empty sm">선택한 MP3 파일이 없어요.</div>') + '</div>' +
+      '<div class="btnrow"><button class="btn ghost grow" type="button" data-act="close-sheet">닫기</button><button class="btn primary grow" type="button" data-act="mb-batch-assign" id="mbBatchAssignBtn">✅ 보관함에 일괄 배정</button></div>' +
+    '</div>';
+    openSheet(html, { t: 'mbBatch' });
+  }
+  function mbBatchFromFiles(fileList) {
+    var store = currentStore(); if (!store) return;
+    var files = [];
+    for (var i = 0; i < fileList.length; i++) files.push({ name: fileList[i].name, size: fileList[i].size, mime: fileList[i].type, mtime: fileList[i].lastModified || Date.now() });
+    if (!files.length) return;
+    MB_BATCH = { rows: mbBatchBuild(store, files), storeId: store.id };
+    drawMbBatchSheet();
+  }
+  function mbBatchAssign() {
+    var store = currentStore(); if (!store || !MB_BATCH) return;
+    mbEnsure(store);
+    var rows = MB_BATCH.rows, done = 0, skipped = 0;
+    rows.forEach(function (r, i) {
+      var chk = document.querySelector('[data-batch-check="' + i + '"]');
+      if (chk && !chk.checked) { skipped++; return; }
+      var sel = document.querySelector('[data-batch-member="' + i + '"]');
+      var mid = sel ? sel.value : r.memberId;
+      var m = mid ? mbMemberById(mid) : null;
+      if (!m) { skipped++; return; }
+      var ti = document.querySelector('[data-batch-title="' + i + '"]');
+      var title = r.log ? r.log.title : (ti ? mbTidy(ti.value) : r.file.title);
+      if (!title) { skipped++; return; }
+      m.media.push({
+        id: uid('x'), store_id: MBD.store_id, title: title, kind: 'mp3', date: r.file.date,
+        fileName: r.file.name, size: r.file.size || 0, mime: r.file.mime || 'audio/mpeg', isDemo: true,
+        source: 'live7080_match', logKey: r.log ? r.log.key : '', createdAt: nowIso()
+      });
+      done++;
+    });
+    if (!done) { toast('배정할 곡이 없어요. 보관함 주인(회원)을 먼저 선택해 주세요.'); return; }
+    mbSave();
+    MB_BATCH = null;
+    closeSheet(); render();
+    toast('✅ ' + done + '곡을 보관함에 일괄 배정했어요.' + (skipped ? ' (제외 ' + skipped + '개)' : ''));
+  }
+
+  /* ══════════════════════════ 손님 — 내 노래 보관함 (존스라이브 멤버십 등록) ══════════════════════════ */
+  function guestVaultHtml(store, g) {
+    mbEnsure(store);
+    var m = S.guestVault ? mbMemberById(S.guestVault) : null;
+    if (!m) return guestVaultLoginHtml(store, g);
+    return guestVaultLibraryHtml(store, g, m);
+  }
+  function guestVaultLoginHtml(store, g) {
+    var name = mbStoreName(store);
+    return '<section class="mb-view mb-vault" data-view="vault" aria-label="내 노래 보관함">' +
+      '<div class="card mb-vault-login">' +
+        '<div class="mb-vl-ic" aria-hidden="true">🎧</div>' +
+        '<h2 id="gvTitle">존스라이브 멤버십 등록</h2>' +
+        '<p class="ps">4자리 PIN 없이 <b>이름과 전화번호</b>만 넣으면 등록과 보관함 열기가 끝나요. 이름과 전화번호가 <b>둘 다 일치</b>할 때만 본인 보관함이 열립니다.</p>' +
+        (g.table ? '<div class="mb-table-note">📍 <b>' + esc(name) + ' · ' + esc(g.table) + '번 테이블</b>에서 접속했어요. 가입 정보에 매장과 테이블 번호가 자동으로 기록됩니다.</div>' : '') +
+        '<form class="mb-form" id="gvForm" data-act="guest-vault-login" novalidate>' +
+          '<label class="fld"><span>이름 <em class="mb-req">*</em></span><input id="gv-name" type="text" autocomplete="name" placeholder="예: 홍길동"></label>' +
+          '<label class="fld"><span>전화번호 <em class="mb-req">*</em></span><input id="gv-phone" type="tel" autocomplete="tel" placeholder="010-0000-xxxx"></label>' +
+          '<div class="err" id="gv-err" role="alert"' + (S.guestVaultErr ? '' : ' hidden') + '>' + esc(S.guestVaultErr || '') + '</div>' +
+          '<button class="btn primary xl" type="submit" id="gvLoginBtn">🔓 보관함 열기 · 멤버십 등록</button>' +
+        '</form>' +
+        '<button class="btn ghost wide sm" type="button" data-act="guest-vault-demo" id="gvDemoBtn">예시로 체험: 김민수(예시) / 010-0000-xxxx</button>' +
+        '<p class="fld-note">처음 입력하신 이름·전화번호는 멤버십에 <b>자동 등록</b>되고, 부르신 노래는 사장님이 이 보관함에 올려 드려요. 다른 고객의 파일은 보이지 않아요.</p>' +
+      '</div>' +
+      '<div class="card"><div class="ct">🎤 노래 신청은 여기에서</div><p class="ps" style="margin-bottom:0">노래를 신청하려면 위 <b>🎤 노래 신청</b> 탭으로 돌아가세요. 접속한 매장·테이블 번호가 그대로 유지됩니다.</p></div>' +
+    '</section>';
+  }
+  function guestVaultLibraryHtml(store, g, m) {
+    var grade = mbGradeOf(m);
+    var tbl = g.table || mbLastTable(m) || '1';
+    var list = (m.media || []).slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    return '<section class="mb-view mb-vault" data-view="vault" aria-label="내 노래 보관함">' +
+      (S.guestWelcome ? '<div class="mb-note-ok" id="vaultWelcome" role="status">🎉 ' + esc(S.guestWelcome) + '</div>' : '') +
+      '<div class="card mb-vault-head">' +
+        '<div class="mb-vh-row"><span class="mb-vh-ic" aria-hidden="true">🎧</span><div class="mb-vh-t"><h2 id="vaultTitle">' + esc(m.name) + ' 님의 보관함</h2><div class="mb-vh-sub"><span class="mb-gbadge ' + mbGradeClass(grade) + '">' + grade + '</span> <span>' + esc(m.phone) + '</span></div></div></div>' +
+        '<button class="btn primary wide lg" type="button" data-act="guest-pane" data-pane="sing" id="vaultToSingBtn">🎤 노래 신청하러 가기</button>' +
+        '<p class="fld-note">' + esc(tbl) + '번 테이블에서 부르실 노래를 신청해 보세요. 부르신 노래는 사장님이 이 보관함에 올려 드려요.</p>' +
+      '</div>' +
+      '<div class="mb-sec-h"><h2>🎵 내가 보관 중인 노래</h2><span class="cnt" id="vaultCount">' + list.length + '개 · 나만 볼 수 있어요</span></div>' +
+      (list.length ? '<div class="mb-vlist" id="vaultList">' + list.map(function (x) { return mbMediaCardHtml(x); }).join('') + '</div>'
+        : '<div class="empty" id="vaultEmpty"><div>🎶</div><p>아직 보관된 노래가 없어요.</p><p class="fld-note">카페에서 ELF 반주기로 노래를 부르고 사장님께 말씀하시면, 녹음 MP3·공연 영상이 여기에 올라옵니다.</p></div>') +
+      '<button class="btn ghost" type="button" data-act="guest-vault-logout" id="vaultLogoutBtn">로그아웃</button>' +
+      '<p class="foot">이 보관함은 <b>' + esc(m.name) + '</b> 님의 이름·전화번호로 열었을 때만 보이며, 다른 고객의 파일은 보이지 않아요.</p>' +
+    '</section>';
+  }
+  function doGuestVaultLogin() {
+    var store = S.guestStore, g = S.guest; if (!store || !g) return;
+    mbEnsure(store);
+    var nameRaw = val('gv-name'), phoneRaw = val('gv-phone');
+    var nameN = mbNormName(nameRaw), digits = mbNormPhone(phoneRaw);
+    function gvErr(msg) { S.guestVaultErr = msg; var el = $('gv-err'); if (el) { el.textContent = msg; el.hidden = false; } toast(msg); }
+    if (!nameN) return gvErr('이름을 입력해 주세요.');
+    if (!digits) return gvErr('전화번호를 입력해 주세요.');
+    if (!mbValidPhone(digits)) return gvErr('전화번호 형식이 올바르지 않아요. 예: 010-0000-xxxx');
+    if (nameN.length < 2) return gvErr('이름을 2자 이상 입력해 주세요.');
+    var m = mbFindByPhone(digits);
+    if (m) {
+      if (mbNormName(m.name) !== nameN) return gvErr('이름과 전화번호가 일치하지 않아요. 다시 확인해 주세요.');
+      mbAddLog('login', m.id, g.table);
+      mbSave();
+      S.guestVault = m.id; S.guestVaultErr = ''; S.guestWelcome = ''; S.scrollReset = true;
+      NAV.replaceNext = true;
+      render();
+      toast(m.name + ' 님의 보관함을 열었어요.');
+      return;
+    }
+    var mem = mbCreateMember({ name: mbTidy(nameRaw), phone: mbFormatPhone(digits), org: '', fav: '', memo: '내 노래 보관함 첫 접속', consent: true, table: g.table || '', visitMemo: '내 노래 보관함 자동 등록' });
+    mbAddLog('auto_register', mem.id, g.table || '');
+    mbSave();
+    S.guestVault = mem.id; S.guestVaultErr = '';
+    S.guestWelcome = '처음 오신 걸 환영해요! ' + mem.name + ' 님을 멤버십에 자동 등록했어요.';
+    S.scrollReset = true; NAV.replaceNext = true;
+    render();
+    toast('처음 오신 손님이라 멤버십에 자동 등록했어요.');
+  }
+  function guestPane(pane) {
+    if (S.view !== 'guest' || !S.guest) return;
+    var p = pane === 'vault' ? 'vault' : 'sing';
+    mbStopPlayback();
+    S.guestPane = p;
+    if (p === 'sing') S.guestVaultErr = '';
+    S.scrollReset = true;
+    render();
+  }
+  function guestVaultLogout() {
+    mbStopPlayback();
+    S.guestVault = null; S.guestWelcome = ''; S.guestVaultErr = ''; S.scrollReset = true;
+    render();
+  }
+  /* 손님 보관함도 사장님과 같은 동작(재생/다운로드)을 쓴다 — 보관함 주인이 지금 손님인지만 다르다. */
 
   /* ══════════════════════════ 손님 화면 (무로그인) ══════════════════════════ */
   function guestPending(store, table) { return pendingOf(store.id, table).length; }
@@ -1310,9 +2220,25 @@
   function renderGuest(app) {
     var store = S.guestStore, g = S.guest;
     var name = store ? store.name : '매장';
-    document.body.className = 'no-nav';
+    var pane = S.guestPane === 'vault' ? 'vault' : 'sing';
+    document.body.className = pane === 'vault' ? 'no-nav guest-vault' : 'no-nav';
     if (!store) {
       app.innerHTML = '<div class="center-wrap"><div class="center-card"><div class="logo big">7080</div><h1>매장을 찾을 수 없어요</h1><p class="ps">QR 주소의 매장 정보를 확인하지 못했어요. QR을 다시 찍어 주세요.</p><a class="btn wide" href="' + esc(baseUrl()) + '">처음으로</a></div></div>';
+      return;
+    }
+    var badgeTxt = g.table ? '📍 ' + name + ' · ' + g.table + '번 테이블' : '📍 ' + name + ' · 테이블 선택';
+    var paneSeg = '<div class="seg mb-pane" role="tablist" aria-label="손님 화면 전환" id="guestPaneSeg">' +
+      '<button type="button" role="tab" data-act="guest-pane" data-pane="sing" id="guestSingTab" aria-pressed="' + (pane === 'sing' ? 'true' : 'false') + '">🎤 노래 신청</button>' +
+      '<button type="button" role="tab" data-act="guest-pane" data-pane="vault" id="guestVaultTab" aria-pressed="' + (pane === 'vault' ? 'true' : 'false') + '">🎧 내 노래 보관함</button>' +
+    '</div>';
+    var head = demoBarHtml() +
+      '<header class="hd' + (navCanBack() ? ' has-back' : '') + '">' + navBackRowHtml() +
+      '<div class="hd-in"><div class="brand"><span class="logo">7080</span><span class="bt">라이브7080</span>' + (S.mode === 'demo' ? '<span class="demo-pill">데모</span>' : '') + '</div>' +
+      '<div class="hd-r">' + (S.mode === 'demo' ? '<button class="linkbtn" type="button" data-act="guest-exit">역할 바꾸기</button>' : '') + '</div></div>' +
+      '<div class="hd-sub hd-guest-badge"><span class="role-badge rb-guest guest-badge" id="guestTableBadge">' + esc(badgeTxt) + '</span></div></header>';
+    var mainOpen = '<main class="wrap" id="guestMain">' + paneSeg;
+    if (pane === 'vault') {
+      app.innerHTML = head + mainOpen + guestVaultHtml(store, g) + '</main>';
       return;
     }
     var fieldSeg = [['title', '곡명'], ['artist', '가수'], ['no', '곡번호']].map(function (f) {
@@ -1320,12 +2246,7 @@
     }).join('');
     var placeholder = g.field === 'no' ? 'ELF-919 곡번호 (예: 235)' : g.field === 'artist' ? '가수 이름 (예: 이문세)' : '노래 제목 (예: 가로수)';
     var liveOn = elfLiveOn();
-    app.innerHTML = demoBarHtml() +
-      '<header class="hd' + (navCanBack() ? ' has-back' : '') + '">' + navBackRowHtml() + '<div class="hd-in"><div class="brand"><span class="logo">7080</span><span class="bt">' + esc(name) + '</span>' + (S.mode === 'demo' ? '<span class="demo-pill">데모</span>' : '') + '</div>' +
-      '<div class="hd-r"><span class="role-badge rb-guest" id="guestTableBadge">' + (g.table ? g.table + '번 테이블' : '테이블 선택') + '</span>' +
-      (S.mode === 'demo' ? '<button class="linkbtn" type="button" data-act="guest-exit">역할 바꾸기</button>' : '') + '</div></div>' +
-      '<div class="hd-sub">📱 앱 설치·회원가입 없이 QR 하나로 노래 신청 — <b>라이브7080</b></div></header>' +
-      '<main class="wrap" id="guestMain">' +
+    app.innerHTML = head + mainOpen +
       '<div id="guestStatus">' + guestLiveHtml().split('<div class="stats"')[0] + '</div>' +
       '<div class="card" id="guestSearchCard"><div class="ct">🎤 ELF-919 노래 신청 <span class="grow"></span><span class="cnt">' + (liveOn ? 'ELF-919 전곡' : '수록곡 ' + num(catalog().length) + '곡') + '</span></div>' +
       '<div class="elf-mode" id="gElfMode">' + elfModeBadgeHtml() + '</div>' +
@@ -1421,7 +2342,7 @@
     var idx = html.indexOf('<div class="stats"');
     st.innerHTML = idx >= 0 ? html.slice(0, idx) : '';
     live.innerHTML = idx >= 0 ? html.slice(idx) : html;
-    var badge = $('guestTableBadge'); if (badge) badge.textContent = S.guest.table ? S.guest.table + '번 테이블' : '테이블 선택';
+    var badge = $('guestTableBadge'); if (badge) badge.textContent = S.guest.table ? '📍 ' + (S.guestStore ? S.guestStore.name : '') + ' · ' + S.guest.table + '번 테이블' : '📍 ' + (S.guestStore ? S.guestStore.name : '') + ' · 테이블 선택';
     var db = $('gDirectBtn'); if (db) db.disabled = guestRequestBlocked();
     updateGuestResults();
   }
@@ -1494,6 +2415,67 @@
   }
 
   /* ══════════════════════════ 무대 전광판 (TV 16:9) ══════════════════════════ */
+  /* ══════════════════════════ 공기계 TV 전광판 — 🔆 화면 항상 켜짐 (Screen Wake Lock API) ══════════════════════════
+   * · navigator.wakeLock.request('screen') 으로 전광판 화면이 꺼지지 않게 유지한다.
+   * · 미지원/권한 거부 때도 오류 없이 "설정 → 화면 꺼짐 시간을 늘려 주세요" 안내만 남긴다.
+   * · visibilitychange 로 화면에 다시 돌아오면 활성 상태일 때 자동으로 다시 요청한다. */
+  function wlSupported() { return !!(typeof navigator !== 'undefined' && navigator.wakeLock && typeof navigator.wakeLock.request === 'function'); }
+  function wlBadgeText() { return WL.state === 'on' ? '켜짐 유지 중' : '기본'; }
+  function wlBtnHtml() {
+    return '<button type="button" class="b-wake-btn" id="wakeLockBtn" data-act="wakelock-toggle" aria-pressed="' + (WL.state === 'on' ? 'true' : 'false') + '" title="전광판 화면이 꺼지지 않게 유지 (Screen Wake Lock)">🔆 화면 항상 켜짐</button>';
+  }
+  function wlBadgeHtml() { return '<span class="b-wake-badge' + (WL.state === 'on' ? ' on' : '') + '" id="wakeLockBadge">' + wlBadgeText() + '</span>'; }
+  function wlNoteHtml() { return '<span class="b-wake-note" id="wakeLockNote" role="status"' + (WL.note ? '' : ' hidden') + '>' + esc(WL.note || '') + '</span>'; }
+  function wlPaint() {
+    var b = $('wakeLockBtn'); if (b) { b.setAttribute('aria-pressed', WL.state === 'on' ? 'true' : 'false'); b.classList.toggle('on', WL.state === 'on'); }
+    var bd = $('wakeLockBadge'); if (bd) { bd.textContent = wlBadgeText(); bd.classList.toggle('on', WL.state === 'on'); }
+    var nt = $('wakeLockNote'); if (nt) { nt.textContent = WL.note || ''; nt.hidden = !WL.note; }
+  }
+  function wlEnsure() {
+    if (!wlSupported()) {
+      WL.state = 'off'; WL.want = false;
+      WL.note = '이 브라우저는 화면 항상 켜짐을 지원하지 않아요. 설정 → 화면 꺼짐 시간을 늘려 주세요.';
+      wlPaint(); return Promise.resolve(false);
+    }
+    WL.requests++;
+    var req;
+    try { req = navigator.wakeLock.request('screen'); } catch (e) { req = Promise.reject(e); }
+    return Promise.resolve(req).then(function (lock) {
+      WL.lock = lock; WL.state = 'on'; WL.note = ''; WL.want = true;
+      try {
+        lock.addEventListener('release', function () {
+          if (WL.lock !== lock) return;
+          WL.lock = null; WL.state = 'off';
+          wlPaint();
+        });
+      } catch (e) { }
+      wlPaint(); return true;
+    }, function () {
+      WL.lock = null; WL.state = 'off'; WL.want = false;
+      WL.note = '화면 항상 켜짐을 켜지 못했어요. 설정 → 화면 꺼짐 시간을 늘려 주세요.';
+      wlPaint(); return false;
+    });
+  }
+  function wlToggle() {
+    if (WL.state === 'on' || WL.want) {
+      WL.want = false; WL.note = '';
+      var l = WL.lock; WL.lock = null; WL.state = 'off';
+      if (l) { try { WL.releases++; var p = l.release(); if (p && p.catch) p.catch(function () { }); } catch (e) { } }
+      wlPaint();
+      toast('화면 항상 켜짐을 껐어요 — 기기 설정의 화면 꺼짐 시간이 적용됩니다.');
+      return;
+    }
+    WL.want = true;
+    wlEnsure().then(function (ok) {
+      if (ok) toast('🔆 화면 항상 켜짐 — 전광판 화면이 꺼지지 않아요.');
+      else toast('화면 항상 켜짐을 켤 수 없어요. 설정 → 화면 꺼짐 시간을 늘려 주세요.');
+    });
+  }
+  /* 화면에 다시 돌아오면(visibilitychange) 활성 상태(WL.want)일 때 자동 재요청 */
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && S.view === 'board' && WL.want && WL.state !== 'on') wlEnsure();
+  });
+
   function boardSig(store) {
     var reqs = requestsOf(store.id).filter(function (r) { return r.status === 'singing' || r.status === 'waiting'; });
     var ord = orderedWaiting(store.id);
@@ -1523,7 +2505,7 @@
         '<span class="b-no">' + (r.elf_no ? esc(r.elf_no) : '—') + '</span></div>';
     }).join('') : '<div class="b-empty">대기 리스트가 비어 있어요 — 지금 신청해 보세요!</div>';
     return '<div class="b-top"><div class="b-brand"><span class="b-logo">7080</span><div><h1>라이브7080</h1><div class="b-store">' + esc(store.name) + ' · 무대 전광판</div></div></div>' +
-      '<div class="b-r"><span class="b-live"><i></i>LIVE</span><span class="b-clock" id="bClock">' + currentClock() + '</span></div></div>' +
+      '<div class="b-r"><div class="b-wake" id="wakeLockBox">' + wlBtnHtml() + wlBadgeHtml() + wlNoteHtml() + '</div><span class="b-live"><i></i>LIVE</span><span class="b-clock" id="bClock">' + currentClock() + '</span></div></div>' +
       '<div class="b-main"><div class="b-left">' +
       '<div class="b-now"><div class="b-now-lbl"><span class="b-dot"></span>🎤 NOW · 지금 부르는 분</div>' + nowBlock + '</div>' +
       '<div class="b-next"><div class="b-next-lbl"><b>⏭ NEXT</b><span>준비해 주세요!</span></div>' + nextBlock + '</div>' +
@@ -1561,12 +2543,26 @@
         if (S.mode === 'demo') { refreshDemo(); S.guestStore = storeBySlug(S.guest.slug); if (S.guestStore) updateGuestLive(); }
         else if (S.supa) { var ok = await supaLoadPublic(S.guest.slug); if (ok) { S.guestStore = storeBySlug(S.guest.slug); updateGuestLive(); } }
       } else if (S.view === 'app' && S.mode === 'demo') {
-        if (S.role === 'store_owner' || S.role === 'staff') { refreshDemo(); if (!document.querySelector('.sheet')) render(); }
-        else if (S.role === 'platform_owner') { refreshDemo(); if (!document.querySelector('.sheet')) render(); }
+        var editing = navIsEditing(document.activeElement);
+        if (S.role === 'store_owner' || S.role === 'staff') { refreshDemo(); if (!document.querySelector('.sheet') && !editing) render(); }
+        else if (S.role === 'platform_owner') { refreshDemo(); if (!document.querySelector('.sheet') && !editing) render(); }
       }
     }, 2400);
   }
   window.addEventListener('storage', function (e) {
+    if (!e.key) return;
+    /* 멤버십 데이터(사장님 화면 ↔ 손님 보관함, 다른 탭) 실시간 동기화 */
+    if (e.key.indexOf(MB_LS) === 0 && S.mode === 'demo') {
+      var mst = null;
+      if (S.view === 'guest') mst = S.guestStore;
+      else if (S.view === 'app' && S.role === 'store_owner') mst = currentStore();
+      if (!mst) return;
+      if (MBD && e.key !== mbLsKey(mbStoreId(mst))) return;
+      mbReload(mst);
+      if (S.view === 'guest') { if (S.guestPane === 'vault' && !document.querySelector('.sheet')) render(); return; }
+      if (S.mb && !document.querySelector('.sheet') && !navIsEditing(document.activeElement)) render();
+      return;
+    }
     if (e.key !== LS.DEMO) return;
     if (S.mode !== 'demo') return;
     refreshDemo();
@@ -1580,7 +2576,7 @@
     var opts = [];
     if (S.mode === 'demo') {
       opts = [
-        { role: 'platform_owner', store: '', title: '본사 관리자', desc: '정재오 님 — 입점 협력사 관리 · 정산·요금 · ELF-919 곡 DB' },
+        { role: 'platform_owner', store: '', title: '본사 관리자', desc: '입점 협력사 관리 · 정산·요금 · ELF-919 곡 DB' },
         { role: 'store_owner', store: 'jones', title: '사장님 · 존스뮤직라이브카페', desc: '진행 콘솔 · 가창 집계 · 테이블 정산 · 순백색 QR · 이용료 · 매장 설정' },
         { role: 'staff', store: 'jones', title: '마스터(진행 콘솔) · 존스뮤직라이브카페', desc: 'NOW · NEXT · 대기 · 🔥 앵콜 · 📺 전광판만 (정산·요금·매출·QR 숨김)' },
         { role: 'store_owner', store: 'a7080', title: '사장님 · A 7080 (예시)', desc: '체험용 매장 — 3곡 10,000원 요금제' },
@@ -1604,6 +2600,8 @@
   function pickRole(ds) {
     closeSheet(true);
     S.guestDraft = null; S.encoreDraft = null;
+    mbStopPlayback();
+    S.mb = null; S.mbForm = ''; S.mbResetArmed = false; S.guestPane = 'sing'; S.guestVault = null; S.guestVaultErr = ''; S.guestWelcome = '';
     if (ds.role === 'guest') {
       S.view = 'guest'; S.guestSlug = ds.store || 'jones'; S.guestTable = ds.table || '';
       S.guestStore = storeBySlug(S.guestSlug);
@@ -1991,7 +2989,7 @@
         if (ta && ta.act === 'encore-open') openEncoreSheet(ta.from || 'done');
         return;
       }
-      case 'tab': { S.tab = ds.tab; S.scrollReset = true; closeSheet(true); NAV.pushNext = true; render(); return; }
+      case 'tab': { S.tab = ds.tab; S.mb = null; S.mbForm = ''; S.mbResetArmed = false; S.scrollReset = true; closeSheet(true); NAV.pushNext = true; render(); return; }
       case 'logout': try { if (S.supa) await S.supa.auth.signOut(); } catch (er) { } S.profile = null; closeSheet(true); S.guest = null; S.guestStore = null; render(); return;
       case 'supa-demo': try { localStorage.setItem(LS.FORCE_DEMO, '1'); } catch (er) { } location.href = baseUrl() + '?demo=1'; return;
       case 'login-submit': {
@@ -2021,13 +3019,13 @@
       }
       case 'store-add': openStoreAddSheet(); return;
       case 'create-store': await actCreateStore(); return;
-      case 'store-console': { S.view = 'app'; S.role = 'staff'; S.storeId = ds.id; S.consoleAsPlatform = true; S.tab = 'master'; S.scrollReset = true; render(); return; }
+      case 'store-console': { S.view = 'app'; S.role = 'staff'; S.storeId = ds.id; S.consoleAsPlatform = true; S.tab = 'master'; S.mb = null; S.mbForm = ''; S.scrollReset = true; render(); return; }
       case 'save-pricing': {
         var patch = { basic_fee: numVal('p-basic'), pro_fee: numVal('p-pro'), setup_fee: numVal('p-setup'), setup_monthly_fee: numVal('p-setupm') };
         await opSavePricing(patch); if (S.mode === 'demo') render(); return;
       }
-      case 'pay-confirm': await opSetPayment(ds.id, S.month, 'paid', '정재오'); return;
-      case 'pay-revert': await opSetPayment(ds.id, S.month, 'unpaid', '정재오'); return;
+      case 'pay-confirm': await opSetPayment(ds.id, S.month, 'paid', '본사 관리자'); return;
+      case 'pay-revert': await opSetPayment(ds.id, S.month, 'unpaid', '본사 관리자'); return;
       case 'catalog-sync': {
         var meta = catalogMeta(); var now = nowIso();
         S.catalogMeta = { version: meta.version, synced_at: now, next_sync: meta.next_sync };
@@ -2095,16 +3093,80 @@
       case 'g-direct-open': openGuestSheet(null); return;
       case 'g-key': { if (S.guestDraft) S.guestDraft.key_shift = Number(ds.key); var seg = $('gKeySeg'); if (seg) Array.prototype.forEach.call(seg.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', b === node ? 'true' : 'false'); }); return; }
       case 'g-submit': await actGuestSubmit(); return;
+      /* 멤버십 · 단골 CRM (사장님) */
+      case 'mb-open': { mbStopPlayback(); S.mb = { view: 'admin' }; S.mbForm = ''; S.mbResetArmed = false; S.scrollReset = true; render(); return; }
+      case 'mb-exit': { mbStopPlayback(); S.mb = null; S.mbForm = ''; S.mbResetArmed = false; S.scrollReset = true; render(); return; }
+      case 'mb-view': { mbStopPlayback(); if (!S.mb) S.mb = { view: 'admin' }; S.mb.view = ds.view || 'admin'; S.mbForm = ''; S.mbResetArmed = false; S.scrollReset = true; render(); return; }
+      case 'mb-filter': S.mbFilter = ds.grade || 'all'; render(); return;
+      case 'mb-add-open': openMbAddSheet(); return;
+      case 'mb-open-member': openMbMemberSheet(ds.id); return;
+      case 'mb-visit-toggle': { S.mbForm = S.mbForm === 'visit' ? '' : 'visit'; mbRedrawSheet(); return; }
+      case 'mb-media-toggle': { S.mbForm = S.mbForm === 'media' ? '' : 'media'; MB_PENDING.mediaFile = null; mbRedrawSheet(); return; }
+      case 'mb-info-save': mbSaveInfo(); return;
+      case 'mb-card-reset': mbCardReset(); return;
+      case 'mb-csv': mbExportCsv(); return;
+      case 'mb-reset-demo': { if (!S.mbResetArmed) { S.mbResetArmed = true; render(); } else { mbResetDemo(); } return; }
+      case 'mb-qr-print': try { window.print(); } catch (erp) { } return;
+      case 'mb-batch-demo': mbBatchDemo(); return;
+      case 'mb-batch-assign': mbBatchAssign(); return;
+      case 'mb-media-play': mbTogglePlay(ds.id); return;
+      case 'mb-media-dl': mbDownloadMedia(ds.id); return;
+      /* 손님 — 내 노래 보관함 ↔ 노래 신청 */
+      case 'guest-pane': guestPane(ds.pane); return;
+      case 'guest-vault-demo': {
+        var gvn = $('gv-name'), gvp = $('gv-phone');
+        if (gvn) gvn.value = '김민수(예시)'; if (gvp) gvp.value = ['010', '0000', '0101'].join('-');
+        doGuestVaultLogin(); return;
+      }
+      case 'guest-vault-logout': guestVaultLogout(); return;
+      /* TV 전광판 — 화면 항상 켜짐 */
+      case 'wakelock-toggle': wlToggle(); return;
     }
   }
   document.addEventListener('click', function (e) {
     var node = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
     if (!node) return;
+    if (node.tagName === 'FORM') return; /* 폼은 submit 이벤트에서 처리 */
     if (node.disabled) return;
     var act = node.getAttribute('data-act');
     if (act === 'close-sheet' && node.classList.contains('backdrop')) { closeSheet(); return; }
     if (act === 'qr-print') { handleAct(act, node, e); return; }
     handleAct(act, node, e);
+  });
+  /* 멤버십 폼(방문 기록·MP3 업로드·새 고객 등록·손님 보관함 열기) — Enter 제출까지 처리 */
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f || !f.getAttribute) return;
+    var act = f.getAttribute('data-act'); if (!act) return;
+    e.preventDefault();
+    if (act === 'mb-visit-add') mbSubmitVisit();
+    else if (act === 'mb-media-add') mbSubmitMedia();
+    else if (act === 'mb-add-member') mbSubmitAddMember();
+    else if (act === 'guest-vault-login') doGuestVaultLogin();
+  });
+  /* 멤버십 파일 입력(명함 사진·MP3/영상·일괄 MP3) */
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t || !t.getAttribute) return;
+    var f = t.getAttribute('data-mb-file'); if (!f) return;
+    if (f === 'batch') { mbBatchFromFiles(t.files || []); try { t.value = ''; } catch (er0) { } return; }
+    var file = t.files && t.files[0] ? t.files[0] : null;
+    if (f === 'media-file') { MB_PENDING.mediaFile = file; var mn = $('mfName'); if (mn) mn.textContent = file ? file.name : '선택 안 함 (데모 음원)'; return; }
+    if (!file) return;
+    var fname = file.name || '';
+    mbImageToDataUrl(file, function (dataUrl) {
+      try { t.value = ''; } catch (er1) { }
+      if (!dataUrl) { toast('이미지 파일을 읽지 못했어요. JPG·PNG 사진을 골라 주세요.'); return; }
+      if (f === 'add-card') {
+        MB_PENDING.addCard = dataUrl;
+        var pv = $('amCardPrev'); if (pv) pv.innerHTML = '<img alt="첨부한 명함 미리보기" src="' + dataUrl + '">';
+        var amn = $('amCardName'); if (amn) amn.textContent = fname + ' 첨부됨';
+        toast('명함 사진을 첨부했어요.');
+      } else if (f === 'member-card') {
+        var k = S.sheetKey; var m = (k && k.t === 'mbMember') ? mbMemberById(k.id) : null; if (!m) return;
+        m.cardDataUrl = dataUrl; mbSave(); mbRedrawSheet(); toast('명함 사진을 저장했어요.');
+      }
+    });
   });
   /* 단축키: Esc = 열린 시트 닫기 / 이전 화면 · Ctrl+B = 이전 화면 (입력창 밖에서만)
    * Alt+← 는 브라우저 기본 뒤로가기(popstate)에 그대로 맡깁니다. Backspace 는 삭제 키이므로 쓰지 않습니다. */
@@ -2136,9 +3198,10 @@
     // 상태 없는 옛 항목(직접 입력한 주소 등)은 주소를 기준으로 예전처럼 처리
     var hasStore = query('store') && query('mode') !== 'board';
     if (hasStore && S.view !== 'guest') {
-      S.view = 'guest'; S.guestSlug = query('store'); S.guestTable = query('table') || '';
+      S.view = 'guest'; S.guestSlug = resolveStoreSlug(query('store')); S.guestTable = query('table') || '';
       S.guestStore = storeBySlug(S.guestSlug);
       S.guest = newGuestState(S.guestSlug, S.guestTable);
+      S.guestPane = 'sing'; S.guestVault = null; S.guestVaultErr = ''; S.guestWelcome = '';
       S.sheetKey = null; S.scrollReset = true; render(); startPoll();
       navResetBase();
     } else if (!hasStore && query('mode') !== 'board' && S.view === 'guest') {
@@ -2149,7 +3212,13 @@
   });
 
   // 전역 노출 (QA·디버그 확인용, 비밀 없음)
-  window.Live7080 = { state: S, boot: boot, refreshDemo: refreshDemo, orderedWaiting: orderedWaiting, calcFee: calcFee, maxPending: maxPending, guestLimitOn: guestLimitOn, guestBlockReason: guestBlockReason, catalogCount: function () { return catalog().length; }, nav: function () { return { on: NAV.on, depth: NAV.depth, sig: NAV.sig, sheetKey: S.sheetKey }; } };
+  window.Live7080 = {
+    state: S, boot: boot, refreshDemo: refreshDemo, orderedWaiting: orderedWaiting, calcFee: calcFee, maxPending: maxPending,
+    guestLimitOn: guestLimitOn, guestBlockReason: guestBlockReason, catalogCount: function () { return catalog().length; },
+    nav: function () { return { on: NAV.on, depth: NAV.depth, sig: NAV.sig, sheetKey: S.sheetKey }; },
+    wake: function () { return { supported: wlSupported(), want: WL.want, state: WL.state, hasLock: !!WL.lock, requests: WL.requests, releases: WL.releases, note: WL.note || '' }; },
+    membership: function () { return { ready: !!MBD, storeId: S.mbStoreId, members: MBD ? MBD.members.length : 0, playing: S.mbPlaying || null, pane: S.guestPane || 'sing', vault: S.guestVault || null }; }
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

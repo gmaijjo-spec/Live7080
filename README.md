@@ -12,6 +12,7 @@
 | **본사 관리자** (`platform_owner`) | `./` | 입점 협력사 관리 · 정산·요금 · ELF-919 공통 곡 DB |
 | **협력사 매장** (`store_owner` / `staff`=마스터) | `./` → 역할 선택 | 진행 콘솔 · 가창 집계 · 테이블 정산 · 순백색 QR · 이용료 · 설정 |
 | **손님 신청** (`guest`, 무로그인) | `./?store=jones&table=3` | 앱 설치·회원가입 0 — ELF-919 검색·신청 · 대기 순번 · 내 가창 횟수 |
+| **손님 멤버십 QR** (테이블 1~6) | `./?store=jones-live-cafe&table=1` ~ `6` | 상단 `📍 존스뮤직라이브카페 · N번 테이블` 배지 · **존스라이브 멤버십 등록**(이름+전화번호) · **🎧 내 노래 보관함** ↔ 🎤 노래 신청 |
 | **📺 무대 전광판** (TV 16:9) | `./?mode=board&store=jones` | NOW / NEXT / 대기 2~8번 / 순백색 QR — 고대비 다크 |
 | **체험(데모) 강제** | `./?demo=1` | 실전 DB가 연결돼 있어도 DB를 건드리지 않고 데모로 엽니다 (`?demo=0` 복귀) |
 
@@ -56,7 +57,8 @@
 - **⚙️ 매장 설정**: 공평 순번 ON/OFF · **테이블당 최대 대기 곡 수(1~5곡, 기본 3곡)** · 노래비 기준 · 매장 정보
 
 ### 손님 신청 화면 (무로그인)
-- `?store=jones&table=3` (테이블 번호가 없으면 화면에서 테이블 선택)
+- `?store=jones&table=3` (테이블 번호가 없으면 화면에서 테이블 선택) · 멤버십 QR 은 `?store=jones-live-cafe&table=1~6` — 상단 배지 `📍 존스뮤직라이브카페 · N번 테이블`
+- 상단 `🎤 노래 신청 / 🎧 내 노래 보관함` 전환 탭 — 보관함은 **존스라이브 멤버십 등록**(이름+전화번호, PIN 없음)
 - **ELF-919 곡명/가수/곡번호 검색 → 신청**(닉네임 선택 · 키 조정 `-3 ~ +3` · 응원 메모) + **직접 입력 신청**
 - **실시간 ELF-919 전곡 검색(선택)**: `config.js` 의 `elfSearchUrl` 을 채우면 손님 QR·마스터 앵콜 검색이 **ELF-919 전곡**을 실시간으로 찾습니다 — 디바운스 300ms · 로딩 표시 · 5분 인메모리 캐시 · 한국/팝송/찬송가 구분 · `＋ 다음 곡 더 보기` 페이지네이션. 실패하면 샘플 1,553곡으로 자동 대체. (아래 3-1절)
 - **모드 배지**: `실시간 ELF-919 전곡 연결됨` / `샘플 1,553곡 모드` (실패 시 `실시간 연결 실패 — 샘플 1,553곡 모드`)
@@ -75,6 +77,23 @@
 - 오른쪽 **순백색 QR 카드**: *"핸드폰으로 찍어서 노래 신청하세요!"* (QR → `?store=jones`, 테이블 번호는 손님 화면에서 선택)
 - 매장 마스터 화면의 가창 시작/완료/순서 변경/공평 순번 변경이 **즉시 반영** (데모: `storage` 이벤트 + 1.2초 폴링 / 실전: Supabase 폴링 1.2초)
 - 일시 정지된 매장은 전광판에도 `⏸ 일시 정지된 매장입니다` 오버레이
+
+---
+
+### 사장님 — 🎊 멤버십 · 단골 CRM 현황판 + 🎧 내 노래 보관함
+진행 콘솔 상단 **`🎊 멤버십 · 단골 CRM 현황판`** 버튼(또는 설정 탭의 같은 버튼)으로 들어갑니다. 하단 6탭은 그대로 두고, 안쪽에서 `📊 현황판 / 📱 테이블 QR / ⬇ 내보내기` 를 오갑니다. (기존 6탭 구성은 바뀌지 않아 기존 QA 그대로 통과)
+- **현황판**: 요약 지표 4개(등록 멤버 수 · 이번 달 방문 · 보관된 MP3·영상 · VIP·단골 수) · 검색(이름·전화번호·애창곡·소속) · 등급 필터(전체/신규/단골/VIP) · 고객 카드 목록 · `+ 새 고객·명함 등록` · `⬇ CSV`(UTF-8 BOM)
+- **고객 상세 시트**: 가상 명함/명함 사진 · 전화번호·최근 접속(테이블)·매장(`jones-live-cafe`)·등록일 · 소속/애창곡/메모/동의 저장 · **날짜별 방문 이력 & `N번 테이블` 배지** · `+ 방문 기록 추가`(날짜·노래·메모·테이블) · `+ MP3/영상 업로드`(데모 음원 또는 실제 파일 첨부 → 재생·다운로드)
+- **🎚 일괄 MP3 → Live7080 가창 로그 자동 매칭**: ELF 반주기 녹음 MP3 여러 개(`날짜_순번_곡명.mp3`)를 고르면(또는 `🧪 예시 파일로 체험`) 파일명을 파싱해 그날 **완료(가창) 로그**와 대조 — 1순위 곡명 일치(높음) · 2순위 순번 일치(보통) · 그 외 미매칭(회원·곡명 직접 선택) → `✅ 보관함에 일괄 배정`(각 회원 보관함에 즉시 노출, `source=live7080_match`). 체험(데모) 모드에서는 파일 내용 없이 파일명·크기만 기록합니다.
+- **📱 테이블 QR**: **TABLE 1~6 개별 QR 카드 6장** — URL `…/?store=jones-live-cafe&table=1` ~ `6`(라이브: `https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1` ~ `6`) · `🖨 QR 카드 6장 인쇄하기`(인쇄 시 카드 6장만 출력)
+- **손님 보관함**: QR 접속 시 상단 배지 **`📍 존스뮤직라이브카페 · N번 테이블`** · `🎤 노래 신청 ↔ 🎧 내 노래 보관함` 한 화면 전환 · **`존스라이브 멤버십 등록`** 제목 아래 **이름 + 전화번호**(PIN 없음) — 둘 다 일치할 때만 본인 보관함 · 처음 보는 이름·전화번호는 자동 등록 · 다른 고객 파일은 보이지 않음(격리) · 곡 카드 ▶ 재생/⬇ 다운로드
+- **저장**: 체험(데모) 모드 = 브라우저 `localStorage`(키 `live7080_membership_v1_jones-live-cafe`, 시드 `data/jones-membership-seed.js` — 예시 인물·번호는 모두 가상 `010-0000-xxxx`). 실전용 SQL 초안 `supabase/migration_jones_membership.sql` 은 공개 저장소에 포함되지만 **라이브 DB에는 아직 적용하지 않았습니다**(`config.js` 빈 값 = 체험 모드).
+- **매장 키 매핑**: 멤버십 `store_id = jones-live-cafe` ↔ Live7080 기존 slug `jones` 1:1 (`?store=jones-live-cafe` 와 `?store=jones` 모두 같은 매장으로 열립니다).
+
+### 📺 전광판 — 🔆 화면 항상 켜짐 (공기계 TV)
+- 전광판(`?mode=board&store=jones`) 상단 오른쪽 **`🔆 화면 항상 켜짐`** 토글 버튼 + 상태 배지(`켜짐 유지 중` / `기본`).
+- `navigator.wakeLock.request('screen')` 사용 · `visibilitychange` 로 화면에 돌아오면 활성 상태일 때 자동 재요청 · 끄면 `release()`.
+- 브라우저 미지원/권한 거부 때도 오류 없이 **"설정 → 화면 꺼짐 시간을 늘려 주세요"** 안내만 표시합니다.
 
 ---
 
@@ -120,13 +139,16 @@ live7080-web/
 ├─ vendor/qrcode.min.js        # 오프라인 QR 생성 (qrcode-generator 1.4.4, MIT)
 ├─ icons/                      # 앱 아이콘
 ├─ data/elf919-songs.js        # ELF-919 1,553곡 카탈로그 + META
+├─ data/jones-membership-seed.js  # 멤버십 체험용 예시 데이터(가상 회원 7명·방문·보관함, jonesSeedData)
 ├─ tools/harvest_elf919.py     # ELF-919 수록곡 수집(이어받기)
 ├─ tools/upload_elf919.py      # Supabase songs_catalog 업로드(service_role은 환경변수로만)
 ├─ supabase/schema.sql         # 테이블·RLS·GRANT·트리거·뷰·기본 매장
+├─ supabase/migration_jones_membership.sql  # 멤버십·보관함 SQL 초안(cafe_members/visits/media/access_log·cafe_member_login RPC) — 라이브 DB 미적용
 ├─ supabase/functions/elf-search/index.ts   # 실시간 ELF-919 전곡 검색 Edge Function (Deno)
 ├─ supabase/functions/elf-search/README.md  # 대시보드에서 클릭 몇 번으로 배포하는 안내
 ├─ docs/supabase-setup.md      # 실전 연결 단계별 안내
 ├─ qa/qa_live7080.py           # Playwright E2E QA (102개 검사)
+├─ qa/qa_integration_membership.py  # 멤버십·보관함 통합 + QR 6장 + Wake Lock QA (111개 검사 · 스크린샷 3장)
 ├─ qa/qa_back_nav.py           # 뒤로가기 내비게이션 전용 검증 (히스토리 스택·[← 이전]·Esc·Ctrl+B·Backspace 미사용, 40개 검사)
 ├─ qa/qa_live7080_results.json # 최근 QA 결과
 ├─ qa/verify_elf_parser.py     # elf-search 파싱 로직 ↔ 실제 ELF 응답 HTML 대조 검증
@@ -146,6 +168,8 @@ python3 qa/qa_back_nav.py        # 뒤로가기 내비게이션 전용 (자체 �
 python3 qa/verify_elf_parser.py  # elf-search 파싱 ↔ 실제 ELF HTML 대조 (28건)
 python3 qa/verify_live_search.py # 실시간 검색 연동 브라우저 검증 (모의 함수 · 자체 서버 8901 포트)
 python3 qa/qa_live_back_nav.py   # 라이브 GitHub Pages 뒤로가기 + 체험(데모) 자유 신청 스모크 (15건)
+python3 qa/qa_integration_membership.py  # 멤버십·보관함 통합 + 일괄 MP3 매칭 + QR 6장 + Wake Lock (111건 · 자체 서버 8911)
+python3 qa/qa_live_smoke_integration.py  # 라이브 GitHub Pages 통합 스모크 (HTTP 200 · QR 라이브 URL · 실시간 elf-search · Wake Lock)
 ```
 
 검사 범위: 본사 관리자 / 사장님·마스터 / 손님 QR / 공평 순번 / 가창 집계 / 노래비 정산(3곡 10,000원) / 앵콜 우회 / 전광판 NOW·NEXT·2~8번·순백색 QR·실시간 동기화·ENCORE / 체험(데모) 모드 자유 신청(3곡 이후에도 ‘신청 불가’ 없음 · 실서비스 3곡 제한 유지) / 일시 정지 차단 / 모바일 390px 넘침 0 / 콘솔 에러 0 / 금지어·비밀키 0.
@@ -160,3 +184,4 @@ python3 qa/qa_live_back_nav.py   # 라이브 GitHub Pages 뒤로가기 + 체험(
 
 - 정적 파일만으로 동작 → **GitHub Pages** (`gmaijjo-spec/Live7080` 저장소, `main`·`gh-pages` 같은 커밋) 에서 서빙 → **https://gmaijjo-spec.github.io/Live7080/**
 - 실시간 ELF-919 검색을 켜려면: `supabase/functions/elf-search/README.md` 대로 Edge Function `elf-search` 배포 → `config.js` 의 `elfSearchUrl` 에 함수 주소 입력 → `main`·`gh-pages` 푸시.
+- 멤버십·보관함 통합과 전광판 화면 항상 켜짐은 정적 파일만으로 동작합니다(체험 모드). 실전 전환 시 `supabase/migration_jones_membership.sql` 초안은 별도 승인 후 적용합니다.

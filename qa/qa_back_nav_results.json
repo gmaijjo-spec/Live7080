@@ -186,7 +186,7 @@
       "scenario": "10-손님",
       "step": "역할 시트에서 손님 화면 선택 → ?store=jones&table=3 · [← 이전] 표시",
       "pass": true,
-      "detail": "('?store=jones&table=3', False)"
+      "detail": "('?store=jones-live-cafe&table=3', False)"
     },
     {
       "scenario": "10-손님",
@@ -198,7 +198,7 @@
       "scenario": "10-손님",
       "step": "뒤로가기 → 신청 시트만 닫힘 (손님 화면·주소 유지)",
       "pass": true,
-      "detail": "(0, '?store=jones&table=3')"
+      "detail": "(0, '?store=jones-live-cafe&table=3')"
     },
     {
       "scenario": "10-손님",

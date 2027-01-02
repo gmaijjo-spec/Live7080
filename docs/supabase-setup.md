@@ -33,9 +33,9 @@ python3 tools/upload_elf919.py
 이메일·비밀번호로 계정을 만든 뒤, SQL Editor에서 `profiles` 에 역할을 연결합니다.
 
 ```sql
--- ① 본사 관리자 (정재오 님)
+-- ① 본사 관리자
 insert into public.profiles (id, role, store_id, name)
-select id, 'platform_owner', null, '정재오' from auth.users where email = '본사 이메일';
+select id, 'platform_owner', null, '본사 관리자' from auth.users where email = '본사 이메일';
 
 -- ② 사장님 (매장별)
 insert into public.profiles (id, role, store_id, name)
