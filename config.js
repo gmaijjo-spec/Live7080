@@ -16,12 +16,10 @@ window.LIVE7080_CONFIG = {
   anonKey: '',
 
   /* ELF-919 실시간 전곡 검색 (Supabase Edge Function: supabase/functions/elf-search)
-   *  · 비어 있으면 → 지금처럼 샘플 1,553곡 로컬 검색 모드 (아무것도 달라지지 않음)
-   *  · 함수를 배포한 뒤 아래 주석을 풀고 주소를 넣으면 → 실시간 ELF-919 전곡 검색이 우선 동작하고,
+   *  · 2027-01-02 배포 완료 (Jdrum 프로젝트 · Verify JWT OFF) → 실시간 ELF-919 전곡 검색이 우선 동작하고,
    *    호출 실패·타임아웃 때는 샘플 1,553곡으로 자동 대체합니다.
-   *    (배포 방법: supabase/functions/elf-search/README.md — 배포 후 채팅에 "배포 완료" 한 줄)
-   *
-   *  elfSearchUrl: 'https://nsmyphrgrxmpgsedvwvm.supabase.co/functions/v1/elf-search',
+   *  · 비어 있으면 → 샘플 1,553곡 로컬 검색 모드
+   *    (배포 방법: supabase/functions/elf-search/README.md)
    */
-  elfSearchUrl: ''
+  elfSearchUrl: 'https://nsmyphrgrxmpgsedvwvm.supabase.co/functions/v1/elf-search'
 };
