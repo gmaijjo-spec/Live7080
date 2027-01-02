@@ -462,7 +462,7 @@
       await ensureSupabaseLib();
       S.supa = window.supabase.createClient(cfg.url, cfg.anonKey);
       try {
-        var probe = await S.supa.from('live7080_profiles').select('id').limit(1);
+        var probe = await S.supa.from('stores').select('id').limit(1);
         if (probe && probe.error && /does not exist|schema cache|Could not find the table/i.test(probe.error.message)) S.dbNotReady = true;
       } catch (pe) { }
       var sess = await S.supa.auth.getSession();
