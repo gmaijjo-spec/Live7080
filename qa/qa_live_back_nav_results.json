@@ -1,6 +1,6 @@
 {
   "url": "https://gmaijjo-spec.github.io/Live7080/",
-  "tested_at": "2027-01-02T16:29:16+09:00",
+  "tested_at": "2027-01-02T18:18:29+09:00",
   "total": 15,
   "pass": 15,
   "fail": 0,
@@ -44,7 +44,7 @@
     {
       "step": "손님 화면 선택 → ?store=jones&table=3 주소 · [← 이전] 표시",
       "pass": true,
-      "detail": "('?store=jones&table=3', False)"
+      "detail": "('?store=jones-live-cafe&table=3', False)"
     },
     {
       "step": "체험(데모) 손님 화면: 대기 0곡 · “대기 제한 없이” 안내",
@@ -69,7 +69,7 @@
     {
       "step": "신청 시트에서 뒤로가기 → 시트만 닫힘 (손님 화면·주소 유지)",
       "pass": true,
-      "detail": "(0, '?store=jones&table=3')"
+      "detail": "(0, '?store=jones-live-cafe&table=3')"
     },
     {
       "step": "[← 이전] → 본사 관리자 화면 복귀 (주소 ?store 제거)",
