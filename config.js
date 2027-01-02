@@ -12,8 +12,8 @@
  *    먼저 Supabase SQL Editor에서 supabase/schema.sql 전체를 실행해 주세요. (docs/supabase-setup.md)
  */
 window.LIVE7080_CONFIG = {
-  url: '',
-  anonKey: '',
+  url: 'https://nsmyphrgrxmpgsedvwvm.supabase.co',
+  anonKey: 'sb_publishable_nQ0_4riY6ubIsRP_dW-IUA_yYajSK0M',
 
   /* ELF-919 실시간 전곡 검색 (Supabase Edge Function: supabase/functions/elf-search)
    *  · 2027-01-02 배포 완료 (Jdrum 프로젝트 · Verify JWT OFF) → 실시간 ELF-919 전곡 검색이 우선 동작하고,
