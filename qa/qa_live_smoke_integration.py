@@ -5,7 +5,7 @@
   라이브: https://gmaijjo-spec.github.io/Live7080/
   1) HTTP 200 · 자동 체험(데모) 모드 · 콘솔 JS 오류 0
   2) 사장님: 기존 6탭 유지 + 🎊 멤버십 현황판 진입 → 요약 지표 4개(7명·10개…) · 검색/필터 · 일괄 MP3 카드
-  3) 📱 테이블 QR 6장 — 라이브 기준 URL 이 정확히 https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1 ~ 6
+  3) 📱 테이블 QR 10장 — 라이브 기준 URL 이 정확히 https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1 ~ 10
   4) 손님 QR(테이블 3): 상단 배지 "📍 존스뮤직라이브카페 · 3번 테이블" · 실시간 ELF-919 검색 정상('멈추지 말아요' 3곡 · 초록 배지)
      · 🎧 내 노래 보관함(존스라이브 멤버십 등록 → 예시 체험 → 김민수 보관함 3개) ↔ 🎤 노래 신청 전환
   5) 📺 전광판: "🔆 화면 항상 켜짐" 버튼 · navigator.wakeLock.request('screen') 호출 · 배지(기본→켜짐 유지 중) · visibilitychange 재요청
@@ -105,16 +105,16 @@ with sync_playwright() as p:
     full_shot(pg, SHOTS / 'integrated_membership.png')
     rec('라이브 스크린샷 screenshots/integrated_membership.png 저장', (SHOTS / 'integrated_membership.png').stat().st_size > 20000)
 
-    # ── 📱 테이블 QR 6장 (라이브 기준 URL) ──
+    # ── 📱 테이블 QR 10장 (라이브 기준 URL) ──
     pg.click('[data-act="mb-view"][data-view="qr"]'); pg.wait_for_timeout(700)
     urls = pg.eval_on_selector_all('#mbQrPrintSheet .mb-qrcard', 'els => els.map(e => e.getAttribute("data-url"))')
-    expect = [f'{BASE}?store=jones-live-cafe&table={i}' for i in range(1, 7)]
-    rec('테이블 QR 카드 6장 (TABLE 1~6 · 고유 SVG 6개)', pg.locator('#mbQrPrintSheet .mb-qrcard').count() == 6 and pg.locator('#mbQrPrintSheet .mq-qr svg').count() == 6 and pg.evaluate("() => new Set(Array.from(document.querySelectorAll('#mbQrPrintSheet .mq-qr')).map(e => e.innerHTML)).size") == 6)
-    rec('라이브 QR URL = https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1 ~ 6', urls == expect, urls[:2])
+    expect = [f'{BASE}?store=jones-live-cafe&table={i}' for i in range(1, 11)]
+    rec('테이블 QR 카드 10장 (TABLE 1~10 · 고유 SVG 10개)', pg.locator('#mbQrPrintSheet .mb-qrcard').count() == 10 and pg.locator('#mbQrPrintSheet .mq-qr svg').count() == 10 and pg.evaluate("() => new Set(Array.from(document.querySelectorAll('#mbQrPrintSheet .mq-qr')).map(e => e.innerHTML)).size") == 10)
+    rec('라이브 QR URL = https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1 ~ 10', urls == expect, urls[:2])
     full_shot(pg, SHOTS / 'integrated_qr6.png')
     rec('라이브 스크린샷 screenshots/integrated_qr6.png 저장 (QR URL 표기 = 실제 라이브 주소)', (SHOTS / 'integrated_qr6.png').stat().st_size > 20000 and 'https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1' in txt(pg, '#mbQrPrintSheet').replace('\n', ''))
     sw = pg.evaluate("() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)")
-    rec('QR 6장 화면 390px 가로 넘침 0', sw <= 391, sw)
+    rec('QR 10장 화면 390px 가로 넘침 0', sw <= 391, sw)
 
     # ── 손님 QR ──
     guest = ctx.new_page()

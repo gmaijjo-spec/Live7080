@@ -61,7 +61,7 @@ create table if not exists public.cafe_visits (
   store_id    text not null default 'jones-live-cafe' references public.cafe_stores(store_id),
   member_id   uuid not null references public.cafe_members(id) on delete cascade,
   visited_on  date not null default current_date,
-  table_no    int check (table_no is null or table_no between 1 and 6),
+  table_no    int check (table_no is null or table_no between 1 and 40),
   song        text not null default '',
   memo        text not null default '',
   created_at  timestamptz not null default now()

@@ -8,7 +8,7 @@
 --        + 🔥 앵콜(is_encore, 제한 우회) + 노래비 기준(bundle_songs/bundle_price/single_price)
 --
 --  데이터 흐름
---   · 본사(platform_owner) : stores / pricing_config / store_payments(전체) / songs_catalog 관리
+--   · 본사(platform_owner) : stores / live7080_pricing_config / store_payments(전체) / songs_catalog 관리
 --   · 사장님(store_owner)  : 자기 매장(store_id)만 — 진행·집계·정산·QR·이용료·설정
 --   · 마스터(staff)        : 자기 매장의 신청곡 큐만 — NOW/NEXT/대기/앵콜/전광판
 --   · 손님(anon, 무로그인) : 활성 매장의 곡 DB 검색 + 신청(대기) + 대기열 읽기만
@@ -17,9 +17,9 @@
 create extension if not exists pgcrypto;
 
 -- ─────────────────────────────────────────────────────────────
--- 1) pricing_config — 본사 월 요금제 설정 (단일 행 id=1)
+-- 1) live7080_pricing_config — 본사 월 요금제 설정 (단일 행 id=1)
 -- ─────────────────────────────────────────────────────────────
-create table if not exists public.pricing_config (
+create table if not exists public.live7080_pricing_config (
   id                   int primary key default 1 check (id = 1),
   basic_fee            int not null default 30000 check (basic_fee >= 0),          -- 월 정액제 베이직
   pro_fee              int not null default 50000 check (pro_fee >= 0),            -- 월 정액제 프로
@@ -31,7 +31,7 @@ create table if not exists public.pricing_config (
   updated_by           uuid references auth.users(id) on delete set null,
   updated_at           timestamptz not null default now()
 );
-insert into public.pricing_config (id) values (1) on conflict (id) do nothing;
+insert into public.live7080_pricing_config (id) values (1) on conflict (id) do nothing;
 
 -- ─────────────────────────────────────────────────────────────
 -- 2) stores — 입점 협력사(매장). 1호점 존스뮤직라이브카페 + A/B 7080
@@ -56,10 +56,10 @@ create table if not exists public.stores (
 );
 
 -- ─────────────────────────────────────────────────────────────
--- 3) profiles — 로그인 계정 권한 (auth.users 1:1)
+-- 3) live7080_profiles — 로그인 계정 권한 (auth.users 1:1)
 --    platform_owner(본사 관리자) / store_owner(사장님) / staff(마스터)
 -- ─────────────────────────────────────────────────────────────
-create table if not exists public.profiles (
+create table if not exists public.live7080_profiles (
   id         uuid primary key references auth.users(id) on delete cascade,
   role       text not null check (role in ('platform_owner', 'store_owner', 'staff')),
   store_id   uuid references public.stores(id) on delete set null,
@@ -165,38 +165,38 @@ drop trigger if exists trg_requests_touch on public.song_requests;
 create trigger trg_requests_touch before update on public.song_requests for each row execute function public.live7080_touch_updated_at();
 drop trigger if exists trg_payments_touch on public.store_payments;
 create trigger trg_payments_touch before update on public.store_payments for each row execute function public.live7080_touch_updated_at();
-drop trigger if exists trg_pricing_touch on public.pricing_config;
-create trigger trg_pricing_touch before update on public.pricing_config for each row execute function public.live7080_touch_updated_at();
+drop trigger if exists trg_pricing_touch on public.live7080_pricing_config;
+create trigger trg_pricing_touch before update on public.live7080_pricing_config for each row execute function public.live7080_touch_updated_at();
 
 -- ─────────────────────────────────────────────────────────────
--- RLS 도우미 함수 (security definer — profiles 를 안전하게 조회)
+-- RLS 도우미 함수 (security definer — live7080_profiles 를 안전하게 조회)
 -- ─────────────────────────────────────────────────────────────
 create or replace function public.live7080_role()
 returns text language sql stable security definer set search_path = public as $$
-  select role from public.profiles where id = auth.uid() and active = true
+  select role from public.live7080_profiles where id = auth.uid() and active = true
 $$;
 
 create or replace function public.live7080_store_id()
 returns uuid language sql stable security definer set search_path = public as $$
-  select store_id from public.profiles where id = auth.uid() and active = true
+  select store_id from public.live7080_profiles where id = auth.uid() and active = true
 $$;
 
 create or replace function public.live7080_is_platform()
 returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce((select role = 'platform_owner' from public.profiles where id = auth.uid() and active = true), false)
+  select coalesce((select role = 'platform_owner' from public.live7080_profiles where id = auth.uid() and active = true), false)
 $$;
 
 create or replace function public.live7080_manages_store(p_store uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select public.live7080_is_platform()
-      or exists (select 1 from public.profiles p
+      or exists (select 1 from public.live7080_profiles p
                   where p.id = auth.uid() and p.active = true
                     and p.store_id = p_store and p.role in ('store_owner', 'staff'))
 $$;
 
 create or replace function public.live7080_is_store_owner(p_store uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.profiles p
+  select exists (select 1 from public.live7080_profiles p
                   where p.id = auth.uid() and p.active = true
                     and p.store_id = p_store and p.role = 'store_owner')
 $$;
@@ -285,18 +285,18 @@ group by r.store_id, date_trunc('day', r.done_at)::date, r.table_no,
 -- ─────────────────────────────────────────────────────────────
 -- RLS 활성화
 -- ─────────────────────────────────────────────────────────────
-alter table public.pricing_config  enable row level security;
+alter table public.live7080_pricing_config  enable row level security;
 alter table public.stores          enable row level security;
-alter table public.profiles        enable row level security;
+alter table public.live7080_profiles        enable row level security;
 alter table public.songs_catalog   enable row level security;
 alter table public.song_requests   enable row level security;
 alter table public.store_payments  enable row level security;
 
--- ── pricing_config ──
-drop policy if exists pricing_select on public.pricing_config;
-create policy pricing_select on public.pricing_config for select to authenticated using (true);
-drop policy if exists pricing_platform_write on public.pricing_config;
-create policy pricing_platform_write on public.pricing_config for all to authenticated
+-- ── live7080_pricing_config ──
+drop policy if exists pricing_select on public.live7080_pricing_config;
+create policy pricing_select on public.live7080_pricing_config for select to authenticated using (true);
+drop policy if exists pricing_platform_write on public.live7080_pricing_config;
+create policy pricing_platform_write on public.live7080_pricing_config for all to authenticated
   using (public.live7080_is_platform()) with check (public.live7080_is_platform());
 
 -- ── stores ── (손님 화면·전광판도 매장 이름/상태/설정을 읽어야 하므로 anon select 허용 — 민감정보 없음)
@@ -309,12 +309,12 @@ drop policy if exists stores_owner_update_own on public.stores;
 create policy stores_owner_update_own on public.stores for update to authenticated
   using (public.live7080_is_store_owner(id)) with check (public.live7080_is_store_owner(id));
 
--- ── profiles ──
-drop policy if exists profiles_read_own on public.profiles;
-create policy profiles_read_own on public.profiles for select to authenticated
+-- ── live7080_profiles ──
+drop policy if exists profiles_read_own on public.live7080_profiles;
+create policy profiles_read_own on public.live7080_profiles for select to authenticated
   using (id = auth.uid() or public.live7080_is_platform());
-drop policy if exists profiles_platform_write on public.profiles;
-create policy profiles_platform_write on public.profiles for all to authenticated
+drop policy if exists profiles_platform_write on public.live7080_profiles;
+create policy profiles_platform_write on public.live7080_profiles for all to authenticated
   using (public.live7080_is_platform()) with check (public.live7080_is_platform());
 
 -- ── songs_catalog ── (ELF-919 공통 곡 DB: 읽기는 모두, 쓰기는 본사만)
@@ -372,15 +372,15 @@ create policy payments_owner_insert on public.store_payments for insert to authe
 -- ─────────────────────────────────────────────────────────────
 grant usage on schema public to anon, authenticated;
 
-revoke all on public.pricing_config from anon, authenticated;
-grant select, insert, update, delete on public.pricing_config to authenticated;
+revoke all on public.live7080_pricing_config from anon, authenticated;
+grant select, insert, update, delete on public.live7080_pricing_config to authenticated;
 
 revoke all on public.stores from anon, authenticated;
 grant select on public.stores to anon, authenticated;
 grant insert, update, delete on public.stores to authenticated;
 
-revoke all on public.profiles from anon, authenticated;
-grant select, insert, update, delete on public.profiles to authenticated;
+revoke all on public.live7080_profiles from anon, authenticated;
+grant select, insert, update, delete on public.live7080_profiles to authenticated;
 
 revoke all on public.songs_catalog from anon, authenticated;
 grant select on public.songs_catalog to anon, authenticated;
@@ -401,8 +401,8 @@ grant execute on function public.live7080_enforce_pending_limit() to anon, authe
 
 -- ─────────────────────────────────────────────────────────────
 -- 1호점 존스뮤직라이브카페 + 체험용 A/B 7080 기본 등록 (예시)
---   ★ 실제 계정(profiles)은 Authentication → Users 에서 만든 뒤 아래처럼 연결:
---     insert into public.profiles (id, role, store_id, name)
+--   ★ 실제 계정(live7080_profiles)은 Authentication → Users 에서 만든 뒤 아래처럼 연결:
+--     insert into public.live7080_profiles (id, role, store_id, name)
 --     values ('<auth user uuid>', 'platform_owner', null, '본사 관리자');
 --   ★ ELF-919 1,553곡은 data/elf919-songs.js 를 Supabase Table Editor 로 import 하거나
 --     service_role 키로 tools/upload_elf919.py 를 실행해 songs_catalog 에 넣습니다.

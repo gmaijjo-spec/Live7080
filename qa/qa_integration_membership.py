@@ -7,7 +7,7 @@
   2) 고객 상세 시트(명함·메모·날짜별 방문 이력 & 테이블 번호·+방문 기록·+MP3/영상 업로드·실제 파일 재생/다운로드·명함 사진)
   3) + 새 고객·명함 등록(중복·동의 검증) · CSV 내보내기(UTF-8 BOM)
   4) 일괄 MP3 → Live7080 가창 로그 자동 매칭(파일명 파싱 · 곡명/순번 매칭 · 미매칭 수동 배정 · 보관함 배정)
-  5) 테이블 6개(TABLE 1~6) 개별 QR 카드 + 인쇄 시트 — URL ?store=jones-live-cafe&table=1~6 (라이브 기준 URL 형식)
+  5) 테이블 10개(TABLE 1~10) 개별 QR 카드 + 인쇄 시트 — URL ?store=jones-live-cafe&table=1~10 (라이브 기준 URL 형식)
   6) 손님 QR 접속: 상단 배지 "📍 존스뮤직라이브카페 · N번 테이블" · 존스라이브 멤버십 등록(이름+전화번호, PIN 없음)
      · 내 노래 보관함(MP3·영상 재생/다운로드, 타 고객 비공개 격리) ↔ 노래 신청(ELF-919) 전환
   7) 공기계 TV 전광판 "🔆 화면 항상 켜짐": navigator.wakeLock.request('screen') · 상태 배지(켜짐 유지 중/기본)
@@ -381,7 +381,7 @@ def main():
             ([x['title'] for x in mj['media']][-3:], [x['title'] for x in oje['media']]))
         rec('배정 후 요약 지표 보관 MP3·영상 16개 · 김민수 카드 MP3 6 · 영상 1', txt(page, '#mbStatMedia') == '16개' and 'MP3 6 · 영상 1' in txt(page, '#mbMemberList .mb-mcard[data-id="m_jm01"]'), (txt(page, '#mbStatMedia'), txt(page, '#mbMemberList .mb-mcard[data-id="m_jm01"]').replace('\n', ' | ')[-40:]))
 
-        # ══════════════ 7. 테이블 6개 멤버십 QR 카드 + 인쇄 시트 ══════════════
+        # ══════════════ 7. 테이블 10개 멤버십 QR 카드 + 인쇄 시트 ══════════════
         page.click('[data-act="mb-view"][data-view="qr"]')
         page.wait_for_timeout(600)
         cards = page.locator('#mbQrPrintSheet .mb-qrcard')
@@ -389,16 +389,16 @@ def main():
         titles = page.eval_on_selector_all('#mbQrPrintSheet .mb-qrcard .mq-table', 'els => els.map(e => e.innerText.trim())')
         qr_svgs = page.locator('#mbQrPrintSheet .mb-qrcard .mq-qr svg').count()
         uniq = page.evaluate("() => new Set(Array.from(document.querySelectorAll('#mbQrPrintSheet .mq-qr')).map(e => e.innerHTML)).size")
-        rec('테이블 1~6번 QR 카드 6장 · TABLE 1~6 · 존스뮤직라이브카페', cards.count() == 6 and titles == ['TABLE 1', 'TABLE 2', 'TABLE 3', 'TABLE 4', 'TABLE 5', 'TABLE 6'] and '존스뮤직라이브카페' in txt(page, '#mbQrPrintSheet'))
-        rec('카드마다 다른 실제 QR SVG 6개', qr_svgs == 6 and uniq == 6, (qr_svgs, uniq))
-        expect_urls = [f'{BASE}?store=jones-live-cafe&table={i}' for i in range(1, 7)]
-        rec('QR URL = ?store=jones-live-cafe&table=1~6 (6개 모두 일치)', urls == expect_urls, urls[:2] + ['…'])
-        rec('QR 카드 본문에 URL 표기 · store=jones-live-cafe&table=1 포함', 'store=jones-live-cafe&table=1' in txt(page, '#mbQrPrintSheet').replace('\n', ' ') and 'store=jones-live-cafe&table=6' in txt(page, '#mbQrPrintSheet').replace('\n', ' '))
+        rec('테이블 1~10번 QR 카드 10장 · TABLE 1~10 · 존스뮤직라이브카페', cards.count() == 10 and titles == [f'TABLE {i}' for i in range(1, 11)] and '존스뮤직라이브카페' in txt(page, '#mbQrPrintSheet'))
+        rec('카드마다 다른 실제 QR SVG 10개', qr_svgs == 10 and uniq == 10, (qr_svgs, uniq))
+        expect_urls = [f'{BASE}?store=jones-live-cafe&table={i}' for i in range(1, 11)]
+        rec('QR URL = ?store=jones-live-cafe&table=1~10 (10개 모두 일치)', urls == expect_urls, urls[:2] + ['…'])
+        rec('QR 카드 본문에 URL 표기 · store=jones-live-cafe&table=1 포함', 'store=jones-live-cafe&table=1' in txt(page, '#mbQrPrintSheet').replace('\n', ' ') and 'store=jones-live-cafe&table=10' in txt(page, '#mbQrPrintSheet').replace('\n', ' '))
         rec('QR 화면 인쇄 모드 body.mb-qr-print', page.evaluate("() => document.body.className") == 'mb-qr-print', page.evaluate("() => document.body.className"))
         page.evaluate("() => { window.__printed = 0; window.print = function () { window.__printed++; }; }")
         page.click('#mbQrPrintBtn')
         page.wait_for_timeout(250)
-        rec('🖨 QR 카드 6장 인쇄하기 → window.print() 호출', page.evaluate("() => window.__printed") == 1, page.evaluate("() => window.__printed"))
+        rec('🖨 QR 카드 10장 인쇄하기 → window.print() 호출', page.evaluate("() => window.__printed") == 1, page.evaluate("() => window.__printed"))
         css_txt = (ROOT / 'styles.css').read_text(encoding='utf-8')
         rec('인쇄 규칙: body.mb-qr-print #mbQrPrintSheet(2열 그리드) + @media print', '@media print' in css_txt and 'body.mb-qr-print #mbQrPrintSheet' in css_txt and 'grid-template-columns:repeat(2,minmax(0,1fr)) !important' in css_txt)
         check_overflow(page, 'mb/qr6')

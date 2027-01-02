@@ -482,7 +482,7 @@ def main():
         rec('데모 데이터: 1호점 존스뮤직라이브카페 + A/B 7080 (예시만)', '존스뮤직라이브카페' in texts['app.js'] and 'A 7080 (예시)' in texts['app.js'] and 'B 7080 (예시)' in texts['app.js'])
         # schema 정적 점검
         sql = texts['supabase/schema.sql']
-        tables = ['stores', 'profiles', 'songs_catalog', 'song_requests', 'store_payments', 'pricing_config']
+        tables = ['stores', 'live7080_profiles', 'songs_catalog', 'song_requests', 'store_payments', 'live7080_pricing_config']
         rec('스키마 6개 핵심 테이블 + RLS 활성화', all(('create table if not exists public.' + t) in sql for t in tables) and sql.count('enable row level security') == 6, sql.count('enable row level security'))
         rec('스키마: store_id 격리 RLS · authenticated GRANT · max_pending_per_table · is_encore · 주간 동기화 필드',
             'live7080_manages_store' in sql and 'grant select, insert on public.song_requests to anon' in sql and 'max_pending_per_table' in sql and 'is_encore' in sql and 'sync_batch' in sql and 'bundle_songs' in sql and 'pay_status' in sql)

@@ -1,6 +1,6 @@
 {
   "url": "http://127.0.0.1:8911/",
-  "tested_at": "2027-01-02T18:15:32+09:00",
+  "tested_at": "2027-01-02T20:07:38+09:00",
   "total": 111,
   "pass": 111,
   "fail": 0,
@@ -125,7 +125,7 @@
     {
       "step": "방문 기록 저장 → 8회 · 5번 테이블 · QA 테스트곡이 목록/DB 반영",
       "pass": true,
-      "detail": "('8회', {'id': 'v_iy5gm65fh7lo', 'store_id': 'jones-live-cafe', 'date': '2027-01-02', 'song': 'QA 테스트곡', 'memo': '검증 메모', 'table': '5'})"
+      "detail": "('8회', {'id': 'v_bfie5rbkhcuo', 'store_id': 'jones-live-cafe', 'date': '2027-01-02', 'song': 'QA 테스트곡', 'memo': '검증 메모', 'table': '5'})"
     },
     {
       "step": "파일 없이 업로드 → 데모 음원 추가(보관함 4개)",
@@ -215,7 +215,7 @@
     {
       "step": "등록 완료 → 시트 닫힘 · 멤버 8명 · store_id/방문/명함 사진 저장",
       "pass": true,
-      "detail": "(8, [{'id': 'v_548ubbsfhfce', 'store_id': 'jones-live-cafe', 'date': '2027-01-02', 'song': 'QA애창곡', 'memo': '명함 등록', 'table': ''}])"
+      "detail": "(8, [{'id': 'v_wqrekspkhkmo', 'store_id': 'jones-live-cafe', 'date': '2027-01-02', 'song': 'QA애창곡', 'memo': '명함 등록', 'table': ''}])"
     },
     {
       "step": "등록 후 목록 8명 · QA신규 카드 표시 · 요약 지표 8명 · 토스트",
@@ -283,17 +283,17 @@
       "detail": "('16개', '곡 | 방문 8회 | 최근 2027-01-02 | MP3 6 · 영상 1')"
     },
     {
-      "step": "테이블 1~6번 QR 카드 6장 · TABLE 1~6 · 존스뮤직라이브카페",
+      "step": "테이블 1~10번 QR 카드 10장 · TABLE 1~10 · 존스뮤직라이브카페",
       "pass": true,
       "detail": ""
     },
     {
-      "step": "카드마다 다른 실제 QR SVG 6개",
+      "step": "카드마다 다른 실제 QR SVG 10개",
       "pass": true,
-      "detail": "(6, 6)"
+      "detail": "(10, 10)"
     },
     {
-      "step": "QR URL = ?store=jones-live-cafe&table=1~6 (6개 모두 일치)",
+      "step": "QR URL = ?store=jones-live-cafe&table=1~10 (10개 모두 일치)",
       "pass": true,
       "detail": "['http://127.0.0.1:8911/?store=jones-live-cafe&table=1', 'http://127.0.0.1:8911/?store=jones-live-cafe&table=2', '…']"
     },
@@ -308,7 +308,7 @@
       "detail": "mb-qr-print"
     },
     {
-      "step": "🖨 QR 카드 6장 인쇄하기 → window.print() 호출",
+      "step": "🖨 QR 카드 10장 인쇄하기 → window.print() 호출",
       "pass": true,
       "detail": "1"
     },
@@ -435,7 +435,7 @@
     {
       "step": "자동 등록 회원: store_id=jones-live-cafe · 오늘 방문 기록에 3번 테이블 · 접속 로그 auto_register",
       "pass": true,
-      "detail": "('010-0000-0188', [{'id': 'v_dq71ip8zhqp4', 'store_id': 'jones-live-cafe', 'date': '2027-01-02', 'song': '', 'memo': '내 노래 보관함 자동 등록', 'table': '3'}])"
+      "detail": "('010-0000-0188', [{'id': 'v_bmgncfp5hwds', 'store_id': 'jones-live-cafe', 'date': '2027-01-02', 'song': '', 'memo': '내 노래 보관함 자동 등록', 'table': '3'}])"
     },
     {
       "step": "새 손님 보관함은 비어 있음 (김민수 파일 비노출)",

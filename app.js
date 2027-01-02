@@ -462,7 +462,7 @@
       await ensureSupabaseLib();
       S.supa = window.supabase.createClient(cfg.url, cfg.anonKey);
       try {
-        var probe = await S.supa.from('profiles').select('id').limit(1);
+        var probe = await S.supa.from('live7080_profiles').select('id').limit(1);
         if (probe && probe.error && /does not exist|schema cache|Could not find the table/i.test(probe.error.message)) S.dbNotReady = true;
       } catch (pe) { }
       var sess = await S.supa.auth.getSession();
@@ -475,7 +475,7 @@
     S.userId = session && session.user ? session.user.id : null;
     S.authEmail = (session && session.user && session.user.email) || '';
     S.loginError = '';
-    var r = await S.supa.from('profiles').select('*').eq('id', S.userId).maybeSingle();
+    var r = await S.supa.from('live7080_profiles').select('*').eq('id', S.userId).maybeSingle();
     if (r.error) { S.loginError = '권한 정보를 불러오지 못했습니다: ' + r.error.message; S.profile = null; S.ready = true; render(); return; }
     var prof = r.data;
     if (!prof || !prof.active || !TABS[prof.role]) { S.loginError = '이 계정에는 활성화된 역할이 없습니다. 본사 관리자에게 문의하세요.'; S.profile = null; S.ready = true; render(); return; }
@@ -494,7 +494,7 @@
       if (role !== 'platform_owner') reqQ = reqQ.eq('store_id', S.profile.store_id);
       var payQ = sb.from('store_payments').select('*').eq('month', month);
       if (role !== 'platform_owner') payQ = payQ.eq('store_id', S.profile.store_id);
-      var jobs = [storeQ, reqQ, payQ, sb.from('pricing_config').select('*').eq('id', 1).maybeSingle()];
+      var jobs = [storeQ, reqQ, payQ, sb.from('live7080_pricing_config').select('*').eq('id', 1).maybeSingle()];
       if (role === 'platform_owner') jobs.push(sb.from('songs_catalog').select('*').eq('is_custom', true).limit(1000));
       var res = await Promise.all(jobs);
       var firstErr = null; res.forEach(function (x) { if (x && x.error && !firstErr) firstErr = x.error; });
@@ -543,7 +543,7 @@
       });
       S.pricing = Object.assign({}, old, patch); S.demoState.pricing = S.pricing; persistDemo(); render(); toast('요금 설정을 저장했어요.'); return true;
     }
-    var r = await S.supa.from('pricing_config').update(patch).eq('id', 1);
+    var r = await S.supa.from('live7080_pricing_config').update(patch).eq('id', 1);
     if (r.error) { toast('저장 실패: ' + esc(r.error.message)); return false; }
     await reloadSupa(); toast('요금 설정을 저장했어요.'); return true;
   }
@@ -1257,11 +1257,11 @@
    *  · 회원 식별 = store_id + 이름 + 전화번호 (4자리 PIN 없음, 둘 다 일치할 때만 본인 보관함)
    *  · 테이블 번호(table_no)는 회원이 아니라 방문 기록·접속 로그·현재 세션에만 붙는다.
    *  · 사장님: 현황판(요약 지표 4·검색·등급 필터·고객 상세 시트·CSV·일괄 MP3 자동 매칭)
-   *            테이블 6개 멤버십 QR 카드 + 인쇄 시트 → ?store=jones-live-cafe&table=1~6
+   *            테이블 10개 멤버십 QR 카드 + 인쇄 시트 → ?store=jones-live-cafe&table=1~10
    *  · 손님  : 🎤 노래 신청(ELF-919) ↔ 🎧 내 노래 보관함(존스라이브 멤버십 등록: 이름+전화번호)
    *  · 저장  : 체험(데모) 모드 = 브라우저 localStorage. 실전은 supabase/migration_jones_membership.sql 초안(미적용). */
   var MB_LS = 'live7080_membership_v1';
-  var MB_TABLE_COUNT = 6;
+  var MB_TABLE_COUNT = 10;
   var MB_JONES_ID = 'jones-live-cafe';
   var MB_JONES_NAME = '존스뮤직라이브카페';
   var MB_DEMO_NOTES = [
@@ -1679,7 +1679,7 @@
         '<div class="ct">📱 테이블별 멤버십 QR 카드 <span class="cnt">1번~' + MB_TABLE_COUNT + '번 · ' + MB_TABLE_COUNT + '장</span></div>' +
         '<p class="ps">테이블마다 QR가 달라요. 손님이 스캔하면 상단에 <b>' + esc(name) + ' · N번 테이블</b> 배지가 뜨고, 그 자리에서 <b>존스라이브 멤버십 등록</b>(이름+전화번호)과 <b>내 노래 보관함</b>이 열립니다.</p>' +
         '<button class="btn primary wide" type="button" data-act="mb-qr-print" id="mbQrPrintBtn">🖨 QR 카드 6장 인쇄하기</button>' +
-        '<div class="fld-note" style="margin-top:6px">QR 주소: ' + esc(baseUrl()) + '?store=' + esc(mbStoreParam(store)) + '&amp;table=1 ~ ' + MB_TABLE_COUNT + ' — 인쇄 시 QR 카드 6장만 출력돼요.</div>' +
+        '<div class="fld-note" style="margin-top:6px">QR 주소: ' + esc(baseUrl()) + '?store=' + esc(mbStoreParam(store)) + '&amp;table=1 ~ ' + MB_TABLE_COUNT + ' — 인쇄 시 QR 카드 10장만 출력돼요.</div>' +
       '</div>' +
       '<div class="mb-qrgrid mb-qrprint" id="mbQrPrintSheet">' + cards.join('') + '</div>';
   }
@@ -1750,7 +1750,7 @@
     var visitForm = S.mbForm === 'visit' ?
       '<form class="mb-inline-form" id="visitForm" data-act="mb-visit-add" novalidate>' +
         '<div class="mb-if-row"><label class="fld"><span>날짜</span><input id="vf-date" type="date" value="' + mbToday() + '"></label><label class="fld"><span>노래</span><input id="vf-song" type="text" placeholder="예: 이등병의 편지"></label></div>' +
-        '<div class="mb-if-row"><label class="fld"><span>메모</span><input id="vf-memo" type="text" placeholder="예: 앵콜 2곡"></label><label class="fld"><span>테이블</span><select id="vf-table"><option value="">-</option>' + [1, 2, 3, 4, 5, 6].map(function (n) { return '<option value="' + n + '"' + (String(S.guest ? S.guest.table : '') === String(n) ? ' selected' : '') + '>' + n + '번</option>'; }).join('') + '</select></label></div>' +
+        '<div class="mb-if-row"><label class="fld"><span>메모</span><input id="vf-memo" type="text" placeholder="예: 앵콜 2곡"></label><label class="fld"><span>테이블</span><select id="vf-table"><option value="">-</option>' + [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function (n) { return '<option value="' + n + '"' + (String(S.guest ? S.guest.table : '') === String(n) ? ' selected' : '') + '>' + n + '번</option>'; }).join('') + '</select></label></div>' +
         '<div class="err" id="vf-err" role="alert" hidden></div>' +
         '<div class="btnrow"><button class="btn primary sm" type="submit">방문 기록 저장</button><button class="btn ghost sm" type="button" data-act="mb-visit-toggle">취소</button></div>' +
       '</form>' : '';
