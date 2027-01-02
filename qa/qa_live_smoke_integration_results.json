@@ -1,8 +1,8 @@
 {
   "url": "https://gmaijjo-spec.github.io/Live7080/",
-  "tested_at": "2027-01-02T18:18:09+09:00",
-  "total": 29,
-  "pass": 29,
+  "tested_at": "2027-01-02T18:19:50+09:00",
+  "total": 32,
+  "pass": 32,
   "fail": 0,
   "failed": [],
   "results": [
@@ -47,6 +47,11 @@
       "detail": "390"
     },
     {
+      "step": "라이브 스크린샷 screenshots/integrated_membership.png 저장",
+      "pass": true,
+      "detail": ""
+    },
+    {
       "step": "테이블 QR 카드 6장 (TABLE 1~6 · 고유 SVG 6개)",
       "pass": true,
       "detail": ""
@@ -55,6 +60,11 @@
       "step": "라이브 QR URL = https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1 ~ 6",
       "pass": true,
       "detail": "['https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1', 'https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=2']"
+    },
+    {
+      "step": "라이브 스크린샷 screenshots/integrated_qr6.png 저장 (QR URL 표기 = 실제 라이브 주소)",
+      "pass": true,
+      "detail": ""
     },
     {
       "step": "QR 6장 화면 390px 가로 넘침 0",
@@ -125,6 +135,11 @@
       "step": "클릭 → wakeLock.request(\"screen\") · 배지 켜짐 유지 중",
       "pass": true,
       "detail": "(1, 'screen')"
+    },
+    {
+      "step": "라이브 스크린샷 screenshots/integrated_tv_wakelock.png 저장 (1280×720 · 배지 켜짐 유지 중)",
+      "pass": true,
+      "detail": ""
     },
     {
       "step": "visibilitychange 복귀 시 자동 재요청 (requests 2)",

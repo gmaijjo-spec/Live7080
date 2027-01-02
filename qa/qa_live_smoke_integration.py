@@ -23,6 +23,7 @@ BASE = os.environ.get('LIVE7080_LIVE_URL', 'https://gmaijjo-spec.github.io/Live7
 ROOT = pathlib.Path('/workspace/work/live7080-web')
 OUT = ROOT / 'qa' / 'qa_live_smoke_integration_results.json'
 SHOT = ROOT / 'qa' / 'live_integration_smoke.png'
+SHOTS = ROOT / 'screenshots'
 LD_LIB = '/workspace/.cache/sysroot/usr/lib/x86_64-linux-gnu'
 
 WAKE_STUB = """
@@ -60,6 +61,13 @@ def txt(page, sel):
     return loc.first.inner_text() if loc.count() else ''
 
 
+def full_shot(page, path):
+    page.evaluate("() => { document.querySelectorAll('.nav').forEach(e => e.style.visibility = 'hidden'); const t = document.getElementById('toast'); if (t) t.style.visibility = 'hidden'; }")
+    page.wait_for_timeout(120)
+    page.screenshot(path=str(path), full_page=True)
+    page.evaluate("() => { document.querySelectorAll('.nav').forEach(e => e.style.visibility = ''); const t = document.getElementById('toast'); if (t) t.style.visibility = ''; }")
+
+
 with sync_playwright() as p:
     b = p.chromium.launch(env={**os.environ, 'LD_LIBRARY_PATH': LD_LIB})
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='ko-KR')
@@ -94,6 +102,8 @@ with sync_playwright() as p:
     sw = pg.evaluate("() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)")
     rec('멤버십 현황판 390px 가로 넘침 0', sw <= 391, sw)
     pg.screenshot(path=str(SHOT), full_page=False)
+    full_shot(pg, SHOTS / 'integrated_membership.png')
+    rec('라이브 스크린샷 screenshots/integrated_membership.png 저장', (SHOTS / 'integrated_membership.png').stat().st_size > 20000)
 
     # ── 📱 테이블 QR 6장 (라이브 기준 URL) ──
     pg.click('[data-act="mb-view"][data-view="qr"]'); pg.wait_for_timeout(700)
@@ -101,6 +111,8 @@ with sync_playwright() as p:
     expect = [f'{BASE}?store=jones-live-cafe&table={i}' for i in range(1, 7)]
     rec('테이블 QR 카드 6장 (TABLE 1~6 · 고유 SVG 6개)', pg.locator('#mbQrPrintSheet .mb-qrcard').count() == 6 and pg.locator('#mbQrPrintSheet .mq-qr svg').count() == 6 and pg.evaluate("() => new Set(Array.from(document.querySelectorAll('#mbQrPrintSheet .mq-qr')).map(e => e.innerHTML)).size") == 6)
     rec('라이브 QR URL = https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1 ~ 6', urls == expect, urls[:2])
+    full_shot(pg, SHOTS / 'integrated_qr6.png')
+    rec('라이브 스크린샷 screenshots/integrated_qr6.png 저장 (QR URL 표기 = 실제 라이브 주소)', (SHOTS / 'integrated_qr6.png').stat().st_size > 20000 and 'https://gmaijjo-spec.github.io/Live7080/?store=jones-live-cafe&table=1' in txt(pg, '#mbQrPrintSheet').replace('\n', ''))
     sw = pg.evaluate("() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)")
     rec('QR 6장 화면 390px 가로 넘침 0', sw <= 391, sw)
 
@@ -148,6 +160,8 @@ with sync_playwright() as p:
     board.click('#wakeLockBtn'); board.wait_for_timeout(500)
     wl = board.evaluate("() => window.__wl")
     rec('클릭 → wakeLock.request("screen") · 배지 켜짐 유지 중', wl['requests'] == 1 and wl['lastType'] == 'screen' and txt(board, '#wakeLockBadge').strip() == '켜짐 유지 중' and board.get_attribute('#wakeLockBtn', 'aria-pressed') == 'true', (wl['requests'], wl['lastType']))
+    board.screenshot(path=str(SHOTS / 'integrated_tv_wakelock.png'))
+    rec('라이브 스크린샷 screenshots/integrated_tv_wakelock.png 저장 (1280×720 · 배지 켜짐 유지 중)', (SHOTS / 'integrated_tv_wakelock.png').stat().st_size > 20000 and board.evaluate("() => [window.innerWidth, window.innerHeight]") == [1280, 720])
     board.evaluate("() => { window.__wl.lock._fire('release'); document.dispatchEvent(new Event('visibilitychange')); }")
     board.wait_for_timeout(500)
     rec('visibilitychange 복귀 시 자동 재요청 (requests 2)', board.evaluate("() => window.__wl.requests") == 2 and board.evaluate("() => window.Live7080.wake().state") == 'on')
