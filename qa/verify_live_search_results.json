@@ -1,5 +1,5 @@
 {
-  "tested_at": "2027-01-02T08:10:10+09:00",
+  "tested_at": "2027-01-02T16:26:49+09:00",
   "base": "http://127.0.0.1:8901/",
   "total": 38,
   "pass": 38,
@@ -8,12 +8,12 @@
   "mock_hits": 12,
   "results": [
     {
-      "step": "라이브 config.js 원본: elfSearchUrl '' (샘플 모드 유지)",
+      "step": "라이브 config.js 원본: 실제 elf-search 주소 연결 → '실시간 ELF-919 전곡 연결됨' 배지",
       "pass": true,
-      "detail": "샘플 1,553곡 모드"
+      "detail": "실시간 ELF-919 전곡 연결됨"
     },
     {
-      "step": "서빙되는 config.js 도 빈 값 그대로(소스 미변경)",
+      "step": "서빙되는 config.js 원본: elf-search 주소 포함",
       "pass": true,
       "detail": ""
     },
@@ -55,27 +55,27 @@
     {
       "step": "요청 파라미터 key=title · kind=0 · page=1",
       "pass": true,
-      "detail": "{'path': '/mock-elf-search', 'q': '멈추지 말아요', 'key': 'title', 'kind': '0', 'page': 1, 't': 1798844993.4330952}"
+      "detail": "{'path': '/mock-elf-search', 'q': '멈추지 말아요', 'key': 'title', 'kind': '0', 'page': 1, 't': 1798874792.6743011}"
     },
     {
       "step": "결과 머리말 '실시간 ELF-919 · 한국 · 3곡'",
       "pass": true,
-      "detail": "실시간 ELF-919 · 한국 · 3곡 · 곡을 누르면 신청서가 열려요"
+      "detail": "실시간 ELF-919 · 한국 · 3곡 · 체험(데모) 모드 · 대기 제한 없이 곡을 누르면 신청서가 열려요"
     },
     {
       "step": "곡 선택 → 신청 시트에 13819 · 멈추지 말아요 · 이현우 · ELF-919 수록곡",
       "pass": true,
-      "detail": "🎤 노래 신청 | ✕ |  | 존스뮤직라이브카페 · 3번 테이블 · 지금 대기 0 / 3곡 — 신청하면 1 / 3곡이 돼요. |  | 13819 | 멈추지 말아요 | 이현우 · 7080 · ELF-919 수록곡 | 닉네임 (선택 — 무대에서 불러드려요) | 키 조정 | -3 | -2 | -1 | 원키 | +1 | +2 | +3 | 응원 메모 (선택) | 🎤 노래 신청하기 | 신청 후에는 "
+      "detail": "🎤 노래 신청 | ✕ |  | 존스뮤직라이브카페 · 3번 테이블 · 지금 대기 0곡 — 체험(데모) 모드에서는 대기 제한 없이 자유롭게 신청해 볼 수 있어요. |  | 13819 | 멈추지 말아요 | 이현우 · 7080 · ELF-919 수록곡 | 닉네임 (선택 — 무대에서 불러드려요) | 키 조정 | -3 | -2 | -1 | 원키 | +1 | +2 | +3 | 응원 메모 (선택"
     },
     {
-      "step": "신청 완료 → 우리 테이블 대기 '1 / 3곡'",
+      "step": "신청 완료 → 우리 테이블 대기 '1곡' (체험 모드)",
       "pass": true,
-      "detail": "1 / 3곡"
+      "detail": "1곡"
     },
     {
       "step": "데모 저장소에 신청곡 기록 (13819 멈추지 말아요 · 이현우 · 3번 테이블 · waiting)",
       "pass": true,
-      "detail": "{'id': 'r_eychcwcdv4f9', 'store_id': 'jones', 'table_no': '3', 'guest_id': 'g_kwnntc4c', 'nickname': '첫잔', 'elf_no': '13819', 'title': '멈추지 말아요', 'artist': '이현우', 'genre': '신청', 'key_shift': 0, 'memo': '', 'status': 'waiting', 'is_encore': False, 'pay_status': 'postpaid', 'pay_method': '', 'requested_at': '2027-01-01T23:09:53.829Z', 'started_at': None, 'done_at': None, 'sort_no': 80}"
+      "detail": "{'id': 'r_kr7ny9pslto4', 'store_id': 'jones', 'table_no': '3', 'guest_id': 'g_tiohguqr', 'nickname': '첫잔', 'elf_no': '13819', 'title': '멈추지 말아요', 'artist': '이현우', 'genre': '신청', 'key_shift': 0, 'memo': '', 'status': 'waiting', 'is_encore': False, 'pay_status': 'postpaid', 'pay_method': '', 'requested_at': '2027-01-02T07:26:33.076Z', 'started_at': None, 'done_at': None, 'sort_no': 80}"
     },
     {
       "step": "실시간 검색 결과가 신청 뒤에도 그대로 표시 (3곡)",
@@ -95,7 +95,7 @@
     {
       "step": "스크린샷 verify_live_search.png 저장 (>10KB)",
       "pass": true,
-      "detail": "279969"
+      "detail": "308312"
     },
     {
       "step": "한국(kind=0)에서 'Yesterday' → 결과 없음",
@@ -105,22 +105,22 @@
     {
       "step": "팝송 전환 → 'Yesterday' 6곡 (중복 제거) · Beatles 포함 · 머리말 '실시간 ELF-919 · 팝송'",
       "pass": true,
-      "detail": "(['139508', '12379', '7469', '61631', '54811', '59517'], '실시간 ELF-919 · 팝송 · 6곡 (더 있음) · 곡을 누르면 신청서가 열려요 | 139508 | Yesterday | 김기철 · 팝송 | 신청 › | 12379 | Yester')"
+      "detail": "(['139508', '12379', '7469', '61631', '54811', '59517'], '실시간 ELF-919 · 팝송 · 6곡 (더 있음) · 체험(데모) 모드 · 대기 제한 없이 곡을 누르면 신청서가 열려요 | 139508 | Yesterday | 김기철 ·')"
     },
     {
       "step": "팝송 요청이 kind=3 으로 전달됨",
       "pass": true,
-      "detail": "[{'path': '/mock-elf-search', 'q': 'Yesterday', 'key': 'title', 'kind': '0', 'page': 1, 't': 1798844997.1743386}, {'path': '/mock-elf-search', 'q': 'Yesterday', 'key': 'title', 'kind': '3', 'page': 1, 't': 1798844998.0982003}]"
+      "detail": "[{'path': '/mock-elf-search', 'q': 'Yesterday', 'key': 'title', 'kind': '0', 'page': 1, 't': 1798874796.4779668}, {'path': '/mock-elf-search', 'q': 'Yesterday', 'key': 'title', 'kind': '3', 'page': 1, 't': 1798874797.39877}]"
     },
     {
       "step": "검색 기준 '가수' → '이문세' 7곡 (key=singer 요청)",
       "pass": true,
-      "detail": "(['11382', '235', '18204', '16961', '46663', '46992', '61857'], [{'path': '/mock-elf-search', 'q': '이문세', 'key': 'singer', 'kind': '0', 'page': 1, 't': 1798844999.287942}])"
+      "detail": "(['11382', '235', '18204', '16961', '46663', '46992', '61857'], [{'path': '/mock-elf-search', 'q': '이문세', 'key': 'singer', 'kind': '0', 'page': 1, 't': 1798874798.6246517}])"
     },
     {
       "step": "'가로수' 1쪽 → 10곡 + [＋ 다음 곡 더 보기] 버튼 (has_next=true)",
       "pass": true,
-      "detail": "(10, '실시간 ELF-919 · 한국 · 10곡 (더 있음) · 곡을 누르면 신청서가 열려요')"
+      "detail": "(10, '실시간 ELF-919 · 한국 · 10곡 (더 있음) · 체험(데모) 모드 · 대기 제한 없이 곡을 누르면 신청서가 열려요')"
     },
     {
       "step": "'더 보기' → 다음 쪽(page=2) 10곡 이어 붙여 20곡 · 곡번호 중복 0",
@@ -130,7 +130,7 @@
     {
       "step": "검색 기준 '곡번호' → 75964 1곡 (key=number 요청)",
       "pass": true,
-      "detail": "(['75964'], [{'path': '/mock-elf-search', 'q': '75964', 'key': 'number', 'kind': '0', 'page': 1, 't': 1798845001.3864377}])"
+      "detail": "(['75964'], [{'path': '/mock-elf-search', 'q': '75964', 'key': 'number', 'kind': '0', 'page': 1, 't': 1798874800.75676}])"
     },
     {
       "step": "마스터 앵콜 시트 배지 '실시간 ELF-919 전곡 연결됨' · 곡 구분 [한국·팝송·찬송가]",
@@ -140,7 +140,7 @@
     {
       "step": "앵콜 시트 실시간 검색(찬송가 kind=9) → 5곡 · kind=9 요청 1번 · 로딩 표시",
       "pass": true,
-      "detail": "(['77852', '77851', '77828', '77827', '77832'], True, 8, 9, {'path': '/mock-elf-search', 'q': '찬송가', 'key': 'title', 'kind': '9', 'page': 1, 't': 1798845003.7321265})"
+      "detail": "(['77852', '77851', '77828', '77827', '77832'], True, 8, 9, {'path': '/mock-elf-search', 'q': '찬송가', 'key': 'title', 'kind': '9', 'page': 1, 't': 1798874803.1322184})"
     },
     {
       "step": "앵콜 시트에서 멈추지 말아요 3곡 (디바운스 1회 · 앞서 받아 둔 5분 캐시 공유 → 추가 요청 0번)",
@@ -155,7 +155,7 @@
     {
       "step": "실시간 검색곡으로 앵콜 NEXT 등록 (is_encore=true · 75964 · 김목경)",
       "pass": true,
-      "detail": "{'id': 'r_i9gfho0gvd5j', 'store_id': 'jones', 'table_no': '5', 'guest_id': None, 'nickname': '주말밤', 'elf_no': '75964', 'title': '멈추지 말아요', 'artist': '김목경', 'genre': '7080', 'key_shift': 0, 'memo': '앵콜', 'status': 'waiting', 'is_encore': True, 'pay_status': 'postpaid', 'pay_method': '', 'requested_at': '2027-01-01T23:10:05.142Z', 'started_at': None, 'done_at': None, 'sort_no': -10}"
+      "detail": "{'id': 'r_bor5x3uym2jj', 'store_id': 'jones', 'table_no': '5', 'guest_id': None, 'nickname': '주말밤', 'elf_no': '75964', 'title': '멈추지 말아요', 'artist': '김목경', 'genre': '7080', 'key_shift': 0, 'memo': '앵콜', 'status': 'waiting', 'is_encore': True, 'pay_status': 'postpaid', 'pay_method': '', 'requested_at': '2027-01-02T07:26:44.575Z', 'started_at': None, 'done_at': None, 'sort_no': -10}"
     },
     {
       "step": "브라우저 JS 엔진에서 index.ts ROW_RE 직접 실행 → 3곡 (75964 김목경 · 8313 무 당 · 13819 이현우)",
@@ -180,7 +180,7 @@
     {
       "step": "폴백 곡 신청 시트에 235 가로수 그늘 아래 서면(이문세) 표시",
       "pass": true,
-      "detail": "🎤 노래 신청 | ✕ |  | 존스뮤직라이브카페 · 3번 테이블 · 지금 대기 0 / 3곡 — 신청하면 1 / 3곡이 돼요. |  | 235 | 가로수 그늘 아래 서면 | 이문세 · 7080 포크·발라드 · ELF-919 수록곡 | 닉네임 (선"
+      "detail": "🎤 노래 신청 | ✕ |  | 존스뮤직라이브카페 · 3번 테이블 · 지금 대기 0곡 — 체험(데모) 모드에서는 대기 제한 없이 자유롭게 신청해 볼 수 있어요. |  | 235 | 가로수 그늘 아래 서면 | 이문세 · 7080 포크·발라드 ·"
     },
     {
       "step": "느린 응답(1.2초) 동안 로딩 표시 유지 → 도착하면 3곡",

@@ -1,0 +1,252 @@
+{
+  "summary": {
+    "total": 40,
+    "pass": 40,
+    "fail": 0,
+    "failed": [],
+    "overflow": [],
+    "js_errors": []
+  },
+  "results": [
+    {
+      "scenario": "1-첫화면",
+      "step": "첫 화면(본사 협력사): [← 이전] 숨김",
+      "pass": true,
+      "detail": "(1, True, 'stores', 0)"
+    },
+    {
+      "scenario": "2-탭전환",
+      "step": "탭 정산·요금으로 이동 → [← 이전] 표시",
+      "pass": true,
+      "detail": "('←이전', 'billing', 1)"
+    },
+    {
+      "scenario": "2-탭전환",
+      "step": "[← 이전] 터치 영역 44px 이상 (높이·너비)",
+      "pass": true,
+      "detail": "{'x': 16, 'y': 77.875, 'width': 66.546875, 'height': 44}"
+    },
+    {
+      "scenario": "2-탭전환",
+      "step": "탭 ELF 곡DB로 이동(depth 2)",
+      "pass": true,
+      "detail": "('catalog', 2)"
+    },
+    {
+      "scenario": "3-모달",
+      "step": "수동 곡 추가 모달 열림(depth 3)",
+      "pass": true,
+      "detail": "(1, 3)"
+    },
+    {
+      "scenario": "3-모달",
+      "step": "모달 안 닫기 버튼 44px 이상 + \"닫기\" 표시",
+      "pass": true,
+      "detail": "({'x': 312.171875, 'y': 484.078125, 'width': 61.828125, 'height': 44}, '\"닫기\"')"
+    },
+    {
+      "scenario": "3-모달",
+      "step": "page.go_back() → 모달만 먼저 닫힘 (ELF 곡DB 탭 유지)",
+      "pass": true,
+      "detail": "(0, 'catalog', 2)"
+    },
+    {
+      "scenario": "3-모달",
+      "step": "page.go_forward() → 닫았던 모달 다시 열림",
+      "pass": true,
+      "detail": "(1, 'ELF-919 수록곡 수동 추가\\n✕')"
+    },
+    {
+      "scenario": "3-모달",
+      "step": "다시 뒤로가기 → 모달 닫힘",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "scenario": "4-이전버튼",
+      "step": "[← 이전] 버튼 → 이전 탭(정산·요금) 복귀",
+      "pass": true,
+      "detail": "('billing', 1)"
+    },
+    {
+      "scenario": "4-이전버튼",
+      "step": "[← 이전] 버튼 → 첫 화면(협력사) 복귀 · 버튼 숨김",
+      "pass": true,
+      "detail": "('stores', True, 0)"
+    },
+    {
+      "scenario": "5-Escape",
+      "step": "(준비) 요금·요금제 모달 열림",
+      "pass": true,
+      "detail": "(1, 3)"
+    },
+    {
+      "scenario": "5-Escape",
+      "step": "Escape → 열린 모달 닫기 (협력사 탭 유지)",
+      "pass": true,
+      "detail": "(0, 'stores', 2)"
+    },
+    {
+      "scenario": "5-Escape",
+      "step": "모달 없을 때 Escape → 이전 화면(정산·요금) 복귀",
+      "pass": true,
+      "detail": "('billing', 1)"
+    },
+    {
+      "scenario": "6-역할전환",
+      "step": "(준비) 정산·요금 탭(depth 1)",
+      "pass": true,
+      "detail": "('billing', 1)"
+    },
+    {
+      "scenario": "6-역할전환",
+      "step": "역할 바꾸기 시트 열림(depth 2)",
+      "pass": true,
+      "detail": "(1, 2)"
+    },
+    {
+      "scenario": "6-역할전환",
+      "step": "사장님 선택 → 진행 콘솔 · 시트 닫힘 · 히스토리는 시트 항목을 새 화면으로 교체(depth 2 유지)",
+      "pass": true,
+      "detail": "(0, '사장님 · 존스뮤직라이브카페', 'master', 2)"
+    },
+    {
+      "scenario": "6-역할전환",
+      "step": "[← 이전] → 역할 바꾸기 직전 화면(본사 · 정산·요금) 복귀",
+      "pass": true,
+      "detail": "('본사 관리자', 'billing')"
+    },
+    {
+      "scenario": "7-사장님",
+      "step": "진행 → 집계 → 정산 탭 이동(depth 증가)",
+      "pass": true,
+      "detail": "('settle', 4)"
+    },
+    {
+      "scenario": "7-사장님",
+      "step": "브라우저 뒤로가기 → 이전 탭(집계) 복귀",
+      "pass": true,
+      "detail": "('stats', 3)"
+    },
+    {
+      "scenario": "7-사장님",
+      "step": "브라우저 뒤로가기 → 진행 탭 복귀",
+      "pass": true,
+      "detail": "('master', 2)"
+    },
+    {
+      "scenario": "7-사장님",
+      "step": "진행 콘솔 [🔥 앵콜] 시트 열림",
+      "pass": true,
+      "detail": "🔥 앵콜 즉시 추가\n3초 컷\n✕"
+    },
+    {
+      "scenario": "7-사장님",
+      "step": "뒤로가기 → 앵콜 시트만 닫힘 (진행 콘솔 유지)",
+      "pass": true,
+      "detail": "(0, 'master', 2, 3)"
+    },
+    {
+      "scenario": "7-사장님",
+      "step": "마스터(스태프) 화면 · 하단 탭 없음 · [← 이전] 표시",
+      "pass": true,
+      "detail": "(0, False)"
+    },
+    {
+      "scenario": "7-사장님",
+      "step": "마스터 앵콜 시트 → 뒤로가기로 닫힘",
+      "pass": true,
+      "detail": "(0, 'master')"
+    },
+    {
+      "scenario": "8-CtrlB",
+      "step": "Ctrl+B (입력창 안) → 뒤로가지 않음 (모달 유지)",
+      "pass": true,
+      "detail": "(1, 2)"
+    },
+    {
+      "scenario": "8-CtrlB",
+      "step": "Ctrl+B (입력창 밖) → 이전 화면(첫 화면 협력사) 복귀",
+      "pass": true,
+      "detail": "('stores', 0)"
+    },
+    {
+      "scenario": "9-Backspace",
+      "step": "Backspace (입력창 밖) → 뒤로가지 않음 (정산·요금 유지)",
+      "pass": true,
+      "detail": "('billing', 1)"
+    },
+    {
+      "scenario": "9-Backspace",
+      "step": "Backspace (입력창 안) → 글자 삭제만 (모달 유지 · 값 \"가나\")",
+      "pass": true,
+      "detail": "('가나', 1, 3)"
+    },
+    {
+      "scenario": "10-손님",
+      "step": "역할 시트에서 손님 화면 선택 → ?store=jones&table=3 · [← 이전] 표시",
+      "pass": true,
+      "detail": "('?store=jones&table=3', False)"
+    },
+    {
+      "scenario": "10-손님",
+      "step": "곡 선택 → 노래 신청 시트 열림",
+      "pass": true,
+      "detail": "🎤 노래 신청\n✕"
+    },
+    {
+      "scenario": "10-손님",
+      "step": "뒤로가기 → 신청 시트만 닫힘 (손님 화면·주소 유지)",
+      "pass": true,
+      "detail": "(0, '?store=jones&table=3')"
+    },
+    {
+      "scenario": "10-손님",
+      "step": "[← 이전] → 직전 본사 화면(협력사 탭) 복귀 (주소 ?store 제거)",
+      "pass": true,
+      "detail": "('본사 관리자', '', 'stores', 3)"
+    },
+    {
+      "scenario": "11-손님QR",
+      "step": "손님 QR 직접 진입(첫 화면): [← 이전] 숨김 · depth 0",
+      "pass": true,
+      "detail": "(True, 0)"
+    },
+    {
+      "scenario": "11-손님QR",
+      "step": "손님 QR 화면 390px 가로 넘침 0 (뒤로가기 버튼 없음)",
+      "pass": true,
+      "detail": "[390, 390]"
+    },
+    {
+      "scenario": "12-전광판",
+      "step": "전광판: .board 표시 · 내비게이션 버튼 없음 · 전광판은 내비게이션 제외",
+      "pass": true,
+      "detail": "{'on': False, 'depth': 0, 'sig': '', 'sheetKey': None}"
+    },
+    {
+      "scenario": "12-전광판",
+      "step": "전광판에서 Esc·Ctrl+B 눌러도 화면 그대로",
+      "pass": true,
+      "detail": "board"
+    },
+    {
+      "scenario": "13-레이아웃",
+      "step": "390px 가로 넘침 0 (뒤로가기 버튼 표시 상태 전 화면)",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "scenario": "13-레이아웃",
+      "step": "스크린샷 back_nav_master.png 저장",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "scenario": "14-콘솔",
+      "step": "콘솔 에러 0 · pageerror 0",
+      "pass": true,
+      "detail": "[]"
+    }
+  ]
+}

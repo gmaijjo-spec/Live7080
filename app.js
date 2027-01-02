@@ -54,7 +54,8 @@
     guest: null, guestStore: null, boardSlug: 'jones', boardSig: '', boardStore: null,
     encoreDraft: null, lastDone: null, toastAction: null, toastTimer: null,
     consoleAsPlatform: false, scrollReset: false, _rendered: false, _qrCache: {}, _pollTimer: null,
-    elfLiveState: '', elfCache: {}
+    elfLiveState: '', elfCache: {},
+    sheetKey: null
   };
   var ELF_LIVE = { TTL: 5 * 60 * 1000, DEBOUNCE: 300, CACHE_MAX: 150, CLIENT_TIMEOUT: 12000 };
 
@@ -105,10 +106,20 @@
     S.toastAction = action || null;
   }
   function toastHide() { var el = $('toast'); if (el) el.classList.remove('show'); S.toastAction = null; }
-  function closeSheet() { var r = $('sheetRoot'); if (r) r.innerHTML = ''; document.documentElement.classList.remove('sheet-open'); }
-  function openSheet(html) {
+  function navClone(o) { return o == null ? null : JSON.parse(JSON.stringify(o)); }
+  function sheetOpenNow() { var r = $('sheetRoot'); return !!(r && r.innerHTML); }
+  /* silent=true: 곧바로 화면(pickRole·탭 전환 등)을 바꿔 같은 렌더에서 히스토리를 맞출 때 */
+  function closeSheet(silent) {
+    var r = $('sheetRoot'); if (r) r.innerHTML = '';
+    document.documentElement.classList.remove('sheet-open');
+    S.sheetKey = null;
+    if (!silent) navSyncAfterRender();
+  }
+  function openSheet(html, key) {
     var r = $('sheetRoot'); r.innerHTML = '<div class="backdrop" data-act="close-sheet"></div><div class="sheet" role="dialog" aria-modal="true">' + html + '</div>';
     document.documentElement.classList.add('sheet-open');
+    S.sheetKey = key || null;
+    navSyncAfterRender();
   }
   function sheetHead(title) {
     return '<div class="sheet-h"><h2>' + title + '</h2><button class="x" type="button" data-act="close-sheet" aria-label="닫기">✕</button></div>';
@@ -574,7 +585,7 @@
     if (d === '1' || d === '0') {
       try {
         var u = new URL(location.href); u.searchParams.delete('demo');
-        history.replaceState(null, '', u.pathname + (u.search ? u.search : '') + u.hash);
+        history.replaceState(history.state, '', u.pathname + (u.search ? u.search : '') + u.hash);
       } catch (e) { }
     }
   }
@@ -634,6 +645,155 @@
     } catch (e) { S.fatal = e.message; }
   }
 
+  /* ═════════════════════════ 뒤로가기 내비게이션 (히스토리 스택) ═════════════════════════
+   * - 탭 전환·역할 전환·시트 열기/닫기마다 history.pushState로 화면 상태를 쌓고,
+   *   브라우저/안드로이드 뒤로가기(popstate) · 헤더 [← 이전] · Esc · Ctrl+B 로 돌아옵니다.
+   * - Backspace는 삭제 키이므로 뒤로가기 단축키로 쓰지 않습니다.
+   * - 무대 전광판(?mode=board)·로그인 화면은 내비게이션 대상에서 제외합니다. */
+  var NAV = {
+    on: false, bootId: 'l70' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    depth: 0, sig: '', stack: [], applying: false, ignorePop: 0, replaceNext: false, pushNext: false
+  };
+  function navCanTrack() {
+    if (!S.ready) return false;
+    if (S.view === 'board') return false;
+    if (S.mode === 'supa' && !S.profile) return false;
+    return true;
+  }
+  function navView() {
+    if (S.view === 'guest') return { view: 'guest', guestSlug: S.guestSlug || 'jones', guestTable: S.guestTable || '', sheet: S.sheetKey ? navClone(S.sheetKey) : null };
+    return { view: 'app', role: S.role, storeId: S.storeId || null, tab: S.tab, consoleAsPlatform: !!S.consoleAsPlatform, sheet: S.sheetKey ? navClone(S.sheetKey) : null };
+  }
+  function navSnap() { var v = navView(); return { sig: JSON.stringify(v), view: v }; }
+  function navUrlFor(v) { return (v && v.view === 'guest') ? guestUrl(v.guestSlug, v.guestTable) : baseUrl(); }
+  function navState(snap) { return { __liveNav: true, boot: NAV.bootId, depth: NAV.depth, sig: snap.sig, view: snap.view }; }
+  function navCanBack() { return NAV.on && (NAV.depth > 0 || !!S.sheetKey || sheetOpenNow()); }
+  function navBackBtnHtml() {
+    var hide = navCanBack() ? '' : ' hidden';
+    return '<button class="navback" type="button" data-act="nav-back" aria-label="이전 화면으로 돌아가기" title="이전 화면 (Esc / Ctrl+B)"' + hide + '><span class="nb-a" aria-hidden="true">←</span><span>이전</span></button>';
+  }
+  /* 헤더 맨 윗줄 왼쪽에 [← 이전] 을 두어, 역할 버튼이 긴 모바일 390px에서도 브랜드가 찌그러지지 않게 함 */
+  function navBackRowHtml() {
+    var hide = navCanBack() ? '' : ' hidden';
+    return '<div class="hd-back" data-nav-row' + hide + '>' + navBackBtnHtml() + '</div>';
+  }
+  function navUpdateBackBtn() {
+    var show = navCanBack();
+    var i, list = document.querySelectorAll('[data-act="nav-back"]');
+    for (i = 0; i < list.length; i++) list[i].hidden = !show;
+    var rows = document.querySelectorAll('[data-nav-row]');
+    for (i = 0; i < rows.length; i++) rows[i].hidden = !show;
+    var hds = document.querySelectorAll('header.hd');
+    for (i = 0; i < hds.length; i++) { if (show) hds[i].classList.add('has-back'); else hds[i].classList.remove('has-back'); }
+  }
+  function navDisable() {
+    if (NAV.on || NAV.depth) { NAV.on = false; NAV.depth = 0; NAV.sig = ''; NAV.stack = []; NAV.ignorePop = 0; }
+    try { history.replaceState({ __liveNav: true, boot: NAV.bootId, depth: 0, sig: 'login', view: null }, ''); } catch (e) { }
+    navUpdateBackBtn();
+  }
+  function navEnsureInit() {
+    if (NAV.on || !navCanTrack()) return;
+    NAV.on = true; NAV.depth = 0; NAV.stack = []; NAV.ignorePop = 0;
+    var snap = navSnap();
+    NAV.sig = snap.sig; NAV.stack[0] = snap;
+    try { history.replaceState(navState(snap), '', navUrlFor(snap.view)); } catch (e) { }
+    navUpdateBackBtn();
+  }
+  function navResetBase() {
+    if (!navCanTrack()) return;
+    NAV.on = true; NAV.depth = 0; NAV.stack = []; NAV.ignorePop = 0;
+    var snap = navSnap();
+    NAV.sig = snap.sig; NAV.stack[0] = snap;
+    try { history.replaceState(navState(snap), '', navUrlFor(snap.view)); } catch (e) { }
+    navUpdateBackBtn();
+  }
+  function navSyncAfterRender() {
+    if (!navCanTrack()) { navDisable(); return; }
+    if (!NAV.on) { navEnsureInit(); return; }
+    if (NAV.applying) return;
+    var snap = navSnap();
+    if (snap.sig === NAV.sig) { NAV.pushNext = false; NAV.replaceNext = false; navUpdateBackBtn(); return; }
+    if (NAV.replaceNext) {
+      NAV.replaceNext = false; NAV.pushNext = false;
+      NAV.sig = snap.sig; NAV.stack.length = NAV.depth; NAV.stack[NAV.depth] = snap;
+      try { history.replaceState(navState(snap), '', navUrlFor(snap.view)); } catch (e) { }
+      navUpdateBackBtn(); return;
+    }
+    var forcePush = NAV.pushNext; NAV.pushNext = false;
+    if (!forcePush) {
+      for (var i = NAV.depth - 1; i >= 0; i--) {
+        if (NAV.stack[i] && NAV.stack[i].sig === snap.sig) {
+          var delta = NAV.depth - i;
+          NAV.depth = i; NAV.sig = snap.sig; NAV.stack.length = i + 1; NAV.stack[i] = snap;
+          NAV.ignorePop += 1;
+          try { history.go(-delta); } catch (e) { NAV.ignorePop -= 1; }
+          navUpdateBackBtn(); return;
+        }
+      }
+    }
+    NAV.depth += 1; NAV.sig = snap.sig;
+    NAV.stack.length = NAV.depth; NAV.stack[NAV.depth] = snap;
+    try { history.pushState(navState(snap), '', navUrlFor(snap.view)); } catch (e) { }
+    navUpdateBackBtn();
+  }
+  /* 주소·상태만 현재 항목에서 교체 (손님 테이블 선택처럼 히스토리를 새로 쌓지 않는 변화) */
+  function navReplaceCurrent() {
+    if (!NAV.on || NAV.applying) return;
+    var snap = navSnap();
+    NAV.sig = snap.sig; NAV.stack.length = NAV.depth; NAV.stack[NAV.depth] = snap;
+    try { history.replaceState(navState(snap), '', navUrlFor(snap.view)); } catch (e) { }
+    navUpdateBackBtn();
+  }
+  function navBack(fallback) {
+    if (NAV.on && NAV.depth > 0) { try { history.back(); return true; } catch (e) { } }
+    if (typeof fallback === 'function') fallback();
+    return false;
+  }
+  function restoreSheet(key) {
+    if (!key || !key.t) return;
+    if (key.t === 'role') { if (S.mode === 'demo') openRoleSheet(); return; }
+    if (key.t === 'storeEdit') { openStoreEditSheet(key.id); return; }
+    if (key.t === 'storeAdd') { openStoreAddSheet(); return; }
+    if (key.t === 'catalogAdd') { openCatalogAddSheet(); return; }
+    if (key.t === 'encore') { openEncoreSheet(key.from || 'none'); return; }
+    if (key.t === 'guest') { openGuestSheet(key.song || null); return; }
+  }
+  function navApplyView(v) {
+    if (!v) return;
+    NAV.applying = true;
+    try {
+      closeSheet(true);
+      S.guestDraft = null; S.encoreDraft = null;
+      if (v.view === 'guest') {
+        S.view = 'guest'; S.guestSlug = v.guestSlug || 'jones'; S.guestTable = v.guestTable || '';
+        S.guestStore = storeBySlug(S.guestSlug);
+        if (!S.guest || S.guest.slug !== S.guestSlug) S.guest = newGuestState(S.guestSlug, S.guestTable);
+        else S.guest.table = S.guestTable;
+        S.scrollReset = true;
+        render();
+        if (v.sheet) restoreSheet(v.sheet);
+        startPoll();
+      } else {
+        S.view = 'app';
+        var role = v.role || 'platform_owner';
+        if (S.mode === 'supa' && S.profile && S.profile.role) role = S.profile.role;
+        S.role = role; S.storeId = v.storeId || null; S.consoleAsPlatform = !!v.consoleAsPlatform;
+        var tabs = TABS[role] || [];
+        S.tab = tabs.some(function (t) { return t.id === v.tab; }) ? v.tab : (tabs[0] ? tabs[0].id : 'stores');
+        S.guest = null; S.guestStore = null;
+        if (S.mode === 'demo' && S.role !== 'platform_owner') refreshDemo();
+        S.scrollReset = true;
+        render();
+        if (v.sheet) restoreSheet(v.sheet);
+      }
+    } finally { NAV.applying = false; navUpdateBackBtn(); }
+  }
+  function navIsEditing(el) {
+    if (!el) return false;
+    var tag = String(el.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable === true;
+  }
+
   /* ───────────────────────────── 렌더: 공통 조각 ───────────────────────────── */
   function demoBarHtml() {
     if (S.mode !== 'demo') return '';
@@ -651,7 +811,7 @@
     return base + (store ? ' · ' + store.name : '');
   }
   function headerHtml(sub) {
-    return '<header class="hd"><div class="hd-in">' +
+    return '<header class="hd' + (navCanBack() ? ' has-back' : '') + '">' + navBackRowHtml() + '<div class="hd-in">' +
       '<div class="brand"><span class="logo">7080</span><span class="bt">라이브7080</span>' + (S.mode === 'demo' ? '<span class="demo-pill">데모</span>' : '') + '</div>' +
       '<div class="hd-r"><button class="role-btn" type="button" data-act="role-open" aria-label="역할 바꾸기"><span>' + esc(roleButtonText()) + '</span>' +
       '<svg class="chev-d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div>' +
@@ -667,9 +827,9 @@
 
   function render() {
     var app = $('app'); if (!app) return;
-    if (S.view === 'board') { document.body.className = 'board-body'; renderBoard(app); return; }
-    if (S.view === 'guest') { document.body.className = 'no-nav'; renderGuest(app); return; }
-    if (S.mode === 'supa' && !S.profile) { document.body.className = 'no-nav'; renderLogin(app); return; }
+    if (S.view === 'board') { document.body.className = 'board-body'; renderBoard(app); navDisable(); return; }
+    if (S.view === 'guest') { document.body.className = 'no-nav'; renderGuest(app); navSyncAfterRender(); return; }
+    if (S.mode === 'supa' && !S.profile) { document.body.className = 'no-nav'; renderLogin(app); navDisable(); return; }
     if (!S.ready) { app.innerHTML = '<div class="splash">불러오는 중…</div>'; return; }
     var sy = window.scrollY || 0;
     if (S.scrollReset) { sy = 0; S.scrollReset = false; }
@@ -688,6 +848,7 @@
     try { window.scrollTo(0, sy); } catch (e) { }
     S._rendered = true;
     bindMainInputs();
+    navSyncAfterRender();
   }
 
   function renderLogin(app) {
@@ -1061,13 +1222,23 @@
 
   /* ══════════════════════════ 손님 화면 (무로그인) ══════════════════════════ */
   function guestPending(store, table) { return pendingOf(store.id, table).length; }
+  /* 대기 제한: 실서비스(Supabase)에서는 테이블당 최대 3곡 제한을 그대로 적용하고,
+     체험(데모) 모드에서는 검색한 곡을 자유롭게 신청해 볼 수 있도록 제한으로 막지 않습니다. */
+  function guestLimitOn() { return S.mode !== 'demo'; }
+  function guestBlockReason(store, g) {
+    if (!store) return 'nostore';
+    if (store.status !== 'active') return 'paused';
+    if (!g || !g.table) return 'table';
+    if (guestLimitOn() && guestPending(store, g.table) >= maxPending(store)) return 'limit';
+    return '';
+  }
   function guestStoreNow() { return S.guestStore; }
   function guestLiveHtml() {
     var store = S.guestStore, g = S.guest;
     if (!store) return '<div class="empty">매장을 찾을 수 없어요. QR을 다시 찍어 주세요.</div>';
-    var mx = maxPending(store), table = g.table;
+    var mx = maxPending(store), table = g.table, limitOn = guestLimitOn();
     var pending = table ? guestPending(store, table) : 0;
-    var full = table && pending >= mx;
+    var full = table && limitOn && pending >= mx;
     var paused = store.status !== 'active';
     var reqs = requestsOf(store.id);
     var singing = reqs.filter(function (r) { return r.status === 'singing'; })[0] || null;
@@ -1089,9 +1260,10 @@
         '<div class="fld-note">테이블 번호를 고르면 그 테이블 기준으로 신청·대기 순번을 보여드려요.</div></div>';
     } else {
       var dots = '';
-      for (var d = 0; d < mx; d++) dots += '<i class="' + (d < pending ? 'on' : '') + (full ? ' full' : '') + '"></i>';
-      html += '<div class="limitbar" id="guestLimitBar" data-pending="' + pending + '" data-max="' + mx + '"><div class="lb-l">우리 테이블 대기 <span class="lb-n' + (full ? ' full' : '') + '" id="guestPendingBadge">' + pending + ' / ' + mx + '곡</span><div class="fld-note">' + esc(table) + '번 테이블 · 신청 후 완료되면 1칸이 풀려요</div></div><div class="lb-dots" aria-hidden="true">' + dots + '</div></div>';
+      for (var d = 0; d < (limitOn ? mx : 0); d++) dots += '<i class="' + (d < pending ? 'on' : '') + (full ? ' full' : '') + '"></i>';
+      html += '<div class="limitbar" id="guestLimitBar" data-pending="' + pending + '" data-max="' + mx + '" data-limit="' + (limitOn ? '1' : '0') + '"><div class="lb-l">우리 테이블 대기 <span class="lb-n' + (full ? ' full' : '') + '" id="guestPendingBadge">' + (limitOn ? pending + ' / ' + mx + '곡' : pending + '곡') + '</span><div class="fld-note">' + esc(table) + '번 테이블 · ' + (limitOn ? '신청 후 완료되면 1칸이 풀려요' : '체험(데모) 모드 — 대기 제한 없이 자유롭게 신청해 보세요') + '</div></div>' + (limitOn ? '<div class="lb-dots" aria-hidden="true">' + dots + '</div>' : '') + '</div>';
       if (full && !paused) html += '<div class="hintbox warn" id="limitFullNotice"><b>한 테이블당 최대 ' + mx + '곡까지 대기할 수 있어요.</b><br>한 곡 부르신 뒤 다시 신청해 주세요!</div>';
+      else if (!limitOn && table && !paused) html += '<div class="hintbox" id="demoFreeNotice">🧪 <b>체험(데모) 모드</b>에서는 대기 제한 없이 곡을 마음껏 신청해 볼 수 있어요. 실서비스에서는 테이블당 ' + mx + '곡이 차면 그 테이블은 다음 곡을 기다려야 해요.</div>';
     }
     html += '<div class="stats" style="margin-bottom:12px"><div class="stat"><span class="q">' + (table ? table + '번 테이블 오늘' : '오늘') + '</span><b>' + ourDone + '곡</b></div><div class="stat"><span class="q">내가 오늘 부른 곡</span><b>' + myDone + '곡</b></div><div class="stat"><span class="q">내가 대기 중</span><b>' + myWaiting + '곡</b></div></div>';
     // NOW
@@ -1115,7 +1287,9 @@
   function guestResultsHtml() {
     var g = S.guest, store = S.guestStore;
     var q = g.q.trim(), res = g.results;
-    var blocked = !store || !g.table || store.status !== 'active' || guestPending(store, g.table) >= maxPending(store);
+    var why = guestBlockReason(store, g), blocked = !!why;
+    var blockLabel = why === 'paused' ? '일시 정지' : (why === 'table' ? '테이블 먼저' : '신청 불가');
+    var blockNote = why === 'paused' ? ' · 매장이 일시 정지 상태예요' : (why === 'table' ? ' · 위에서 테이블 번호를 먼저 골라 주세요' : ' · 지금은 신청할 수 없어요');
     if (!q) return g.field === 'no' ? '<div class="fld-note" style="padding:6px 2px">ELF-919 반주기 곡번호(숫자)를 입력하세요.</div>' : (q.length === 0 && g.field !== 'no' ? '<div class="fld-note" style="padding:6px 2px">노래 제목·가수 이름을 2글자 이상 입력하거나, 곡번호를 넣어 보세요.</div>' : '');
     if (g.loading) return '<div class="search-loading" id="gLoading"><span class="spinner" aria-hidden="true"></span>실시간 ELF-919 전곡에서 찾는 중…</div>';
     if (!res) return '<div class="fld-note" style="padding:6px 2px">검색 중…</div>';
@@ -1124,13 +1298,14 @@
     var rows = res.slice(0, g.live ? 200 : 20).map(function (s, i) {
       return '<button type="button" class="res" data-act="g-pick" data-idx="' + i + '"' + (blocked ? ' disabled' : '') + '><span class="res-no">' + esc(s.elf_no) + '</span>' +
         '<span class="res-main"><span class="res-title">' + esc(s.title) + '</span><span class="res-artist">' + esc(s.artist) + ' · ' + esc(s.genre || s.kind || '') + '</span></span>' +
-        '<span class="res-go">' + (blocked ? '신청 불가' : '신청 ›') + '</span></button>';
+        '<span class="res-go">' + (blocked ? blockLabel : '신청 ›') + '</span></button>';
     }).join('');
     var head = g.live
       ? '실시간 ELF-919 · ' + elfKindLabel(g.kind) + ' · ' + res.length + '곡' + (g.hasNext ? ' (더 있음)' : '')
       : res.length + '곡 찾았어요';
     var more = (g.live && g.hasNext) ? '<button type="button" class="btn ghost wide sm more-btn" data-act="g-more" id="gMoreBtn"' + (g.moreLoading ? ' disabled' : '') + '>' + (g.moreLoading ? '불러오는 중…' : '＋ 다음 곡 더 보기') + '</button>' : '';
-    return fallbackNote + '<div class="fld-note" style="padding:2px 2px 0">' + head + (blocked ? ' · 지금은 신청할 수 없어요' : ' · 곡을 누르면 신청서가 열려요') + '</div>' + rows + more;
+    var tail = blocked ? blockNote : (guestLimitOn() ? ' · 곡을 누르면 신청서가 열려요' : ' · 체험(데모) 모드 · 대기 제한 없이 곡을 누르면 신청서가 열려요');
+    return fallbackNote + '<div class="fld-note" style="padding:2px 2px 0">' + head + tail + '</div>' + rows + more;
   }
   function renderGuest(app) {
     var store = S.guestStore, g = S.guest;
@@ -1146,7 +1321,7 @@
     var placeholder = g.field === 'no' ? 'ELF-919 곡번호 (예: 235)' : g.field === 'artist' ? '가수 이름 (예: 이문세)' : '노래 제목 (예: 가로수)';
     var liveOn = elfLiveOn();
     app.innerHTML = demoBarHtml() +
-      '<header class="hd"><div class="hd-in"><div class="brand"><span class="logo">7080</span><span class="bt">' + esc(name) + '</span>' + (S.mode === 'demo' ? '<span class="demo-pill">데모</span>' : '') + '</div>' +
+      '<header class="hd' + (navCanBack() ? ' has-back' : '') + '">' + navBackRowHtml() + '<div class="hd-in"><div class="brand"><span class="logo">7080</span><span class="bt">' + esc(name) + '</span>' + (S.mode === 'demo' ? '<span class="demo-pill">데모</span>' : '') + '</div>' +
       '<div class="hd-r"><span class="role-badge rb-guest" id="guestTableBadge">' + (g.table ? g.table + '번 테이블' : '테이블 선택') + '</span>' +
       (S.mode === 'demo' ? '<button class="linkbtn" type="button" data-act="guest-exit">역할 바꾸기</button>' : '') + '</div></div>' +
       '<div class="hd-sub">📱 앱 설치·회원가입 없이 QR 하나로 노래 신청 — <b>라이브7080</b></div></header>' +
@@ -1236,10 +1411,7 @@
     var row = $('gElfMode'); if (row) row.innerHTML = elfModeBadgeHtml();
   }
   function guestRequestBlocked() {
-    var store = S.guestStore, g = S.guest; if (!store) return true;
-    if (store.status !== 'active') return true;
-    if (!g.table) return true;
-    return guestPending(store, g.table) >= maxPending(store);
+    return !!guestBlockReason(S.guestStore, S.guest);
   }
   function updateGuestLive() {
     if (S.view !== 'guest') return;
@@ -1258,8 +1430,8 @@
     if (!store) return;
     if (!!store && store.status !== 'active') { toast('지금은 신청을 받을 수 없어요. (매장 일시 정지)'); return; }
     if (!g.table) { toast('먼저 테이블 번호를 선택해 주세요.'); return; }
-    var mx = maxPending(store), pending = guestPending(store, g.table);
-    if (pending >= mx) { toast('한 테이블당 최대 ' + mx + '곡까지 대기할 수 있어요. 한 곡 부르신 뒤 다시 신청해 주세요!'); return; }
+    var mx = maxPending(store), pending = guestPending(store, g.table), limitOn = guestLimitOn();
+    if (limitOn && pending >= mx) { toast('한 테이블당 최대 ' + mx + '곡까지 대기할 수 있어요. 한 곡 부르신 뒤 다시 신청해 주세요!'); return; }
     var lastNick = ''; try { lastNick = localStorage.getItem(LS.NICK) || ''; } catch (e) { }
     S.guestDraft = { mode: song ? 'search' : 'direct', song: song || null, key_shift: 0, nickname: lastNick, memo: '', title: '', artist: '', elf_no: '' };
     var keys = [-3, -2, -1, 0, 1, 2, 3].map(function (k) {
@@ -1270,20 +1442,23 @@
       : '<div class="fld"><span>곡명 *</span><input id="g-title" type="text" placeholder="곡 제목을 입력하세요"></div>' +
       '<div class="fld-row"><label class="fld"><span>가수</span><input id="g-artist" type="text" placeholder="가수 (선택)"></label><label class="fld"><span>ELF 번호 (아는 경우)</span><input id="g-elfno" type="text" inputmode="numeric" placeholder="예: 235"></label></div>';
     openSheet(sheetHead('🎤 노래 신청') +
-      '<p class="sh-sub">' + esc(store.name) + ' · <b>' + esc(g.table) + '번 테이블</b> · 지금 대기 <b>' + pending + ' / ' + mx + '곡</b> — 신청하면 ' + (pending + 1) + ' / ' + mx + '곡이 돼요.</p>' +
+      (limitOn
+        ? '<p class="sh-sub">' + esc(store.name) + ' · <b>' + esc(g.table) + '번 테이블</b> · 지금 대기 <b>' + pending + ' / ' + mx + '곡</b> — 신청하면 ' + (pending + 1) + ' / ' + mx + '곡이 돼요.</p>'
+        : '<p class="sh-sub">' + esc(store.name) + ' · <b>' + esc(g.table) + '번 테이블</b> · 지금 대기 <b>' + pending + '곡</b> — 체험(데모) 모드에서는 대기 제한 없이 자유롭게 신청해 볼 수 있어요.</p>') +
       '<div id="gErr" class="err" hidden></div>' + songBlock +
       '<label class="fld"><span>닉네임 (선택 — 무대에서 불러드려요)</span><input id="g-nick" type="text" maxlength="16" value="' + esc(lastNick) + '" placeholder="예: 첫잔"></label>' +
       '<div class="fld"><span>키 조정</span><div class="seg mini" id="gKeySeg" role="group">' + keys + '</div></div>' +
       '<label class="fld"><span>응원 메모 (선택)</span><input id="g-memo" type="text" maxlength="60" placeholder="예: 신청합니다! 한 곡 부탁해요~"></label>' +
       '<button class="btn primary xl" type="button" data-act="g-submit" id="gSubmitBtn">🎤 노래 신청하기</button>' +
-      '<div class="fld-note" style="text-align:center;margin-top:8px">신청 후에는 대기 순번 화면에서 확인할 수 있어요.</div>');
+      '<div class="fld-note" style="text-align:center;margin-top:8px">신청 후에는 대기 순번 화면에서 확인할 수 있어요.</div>',
+      { t: 'guest', song: song ? { elf_no: song.elf_no, title: song.title, artist: song.artist || '', genre: song.genre || song.kind || '' } : null });
   }
   async function actGuestSubmit() {
     var store = S.guestStore, g = S.guest, d = S.guestDraft; if (!store || !g || !d) return;
     var err = $('gErr'); function showErr(m) { if (err) { err.textContent = m; err.hidden = false; } toast(m); }
     if (store.status !== 'active') { showErr('매장이 일시 정지 상태라 지금은 신청할 수 없어요.'); return; }
     var mx = maxPending(store), pending = guestPending(store, g.table);
-    if (pending >= mx) { showErr('한 테이블당 최대 ' + mx + '곡까지 대기할 수 있어요. 한 곡 부르신 뒤 다시 신청해 주세요!'); updateGuestLive(); return; }
+    if (guestLimitOn() && pending >= mx) { showErr('한 테이블당 최대 ' + mx + '곡까지 대기할 수 있어요. 한 곡 부르신 뒤 다시 신청해 주세요!'); updateGuestLive(); return; }
     var title, artist, elf_no;
     if (d.mode === 'search' && d.song) { title = d.song.title; artist = d.song.artist || ''; elf_no = d.song.elf_no || ''; }
     else { title = val('g-title'); artist = val('g-artist'); elf_no = val('g-elfno').replace(/[^0-9]/g, ''); }
@@ -1424,21 +1599,22 @@
     var supaBlock = S.mode === 'supa' ? '<div class="divider"></div><div class="fld-note" style="margin-bottom:8px">로그인: ' + esc(S.authEmail || '') + '</div><button class="btn ghost wide" type="button" data-act="logout">로그아웃</button>' : '';
     openSheet(sheetHead('역할 바꾸기 (데모)') +
       '<p class="sh-sub">체험 모드에서는 아래 역할을 자유롭게 오가며 화면을 확인할 수 있어요. 실제 서비스에서는 계정 권한(RLS)으로 자동 결정됩니다.</p>' +
-      '<div class="rolelist">' + list + '</div>' + supaBlock);
+      '<div class="rolelist">' + list + '</div>' + supaBlock, { t: 'role' });
   }
   function pickRole(ds) {
-    closeSheet();
+    closeSheet(true);
+    S.guestDraft = null; S.encoreDraft = null;
     if (ds.role === 'guest') {
       S.view = 'guest'; S.guestSlug = ds.store || 'jones'; S.guestTable = ds.table || '';
       S.guestStore = storeBySlug(S.guestSlug);
       S.guest = newGuestState(S.guestSlug, S.guestTable);
-      try { var u = new URL(location.href); u.search = '?store=' + encodeURIComponent(S.guestSlug) + (S.guestTable ? '&table=' + encodeURIComponent(S.guestTable) : ''); history.pushState(null, '', u.pathname + u.search); } catch (e) { }
+      NAV.replaceNext = true; // 역할 시트 자리를 새 화면(손님 ?store=… 주소)으로 교체
       S.scrollReset = true; render(); startPoll(); return;
     }
     S.view = 'app'; S.role = ds.role; S.storeId = ds.store || null; S.consoleAsPlatform = false;
     S.tab = (TABS[ds.role] && TABS[ds.role][0].id) || 'stores';
     if (S.mode === 'demo' && S.role !== 'platform_owner') refreshDemo();
-    try { history.pushState(null, '', location.pathname); } catch (e) { }
+    NAV.replaceNext = true; // 역할 시트 자리를 새 역할 화면으로 교체 → 뒤로가기 = 이전 화면
     S.scrollReset = true; render();
   }
 
@@ -1458,7 +1634,7 @@
       '<div class="fld-row"><label class="fld"><span>테이블 수</span><input id="se-tables" type="number" min="1" max="40" value="' + (s.table_count || 15) + '"></label>' +
       '<label class="fld"><span>최대 대기 곡 수 (1~5)</span><input id="se-max" type="number" min="1" max="5" value="' + maxPending(s) + '"></label></div>' +
       '<div class="fld-note">요금제를 바꾸면 위 금액이 요금 설정 값으로 자동 입력됩니다. 직접 고쳐도 됩니다.</div>' +
-      '<div class="btnrow"><button class="btn ghost grow" type="button" data-act="close-sheet">취소</button><button class="btn primary grow" type="button" data-act="save-store" data-id="' + esc(id) + '">저장</button></div>');
+      '<div class="btnrow"><button class="btn ghost grow" type="button" data-act="close-sheet">취소</button><button class="btn primary grow" type="button" data-act="save-store" data-id="' + esc(id) + '">저장</button></div>', { t: 'storeEdit', id: id });
     var planSel = $('se-plan');
     if (planSel) planSel.addEventListener('change', function () {
       var v = planSel.value, p2 = S.pricing || {};
@@ -1474,7 +1650,7 @@
       '<label class="fld"><span>매장명 *</span><input id="sa-name" type="text" placeholder="예: C 7080 (예시)"></label>' +
       '<label class="fld"><span>QR 주소 슬러그 *</span><input id="sa-slug" type="text" placeholder="예: c7080 (영문·숫자)"></label>' +
       '<label class="fld"><span>요금제</span><select id="sa-plan"><option value="basic">월 정액제 베이직 — 월 ' + money(p.basic_fee != null ? p.basic_fee : 30000) + '</option><option value="pro" selected>월 정액제 프로 — 월 ' + money(p.pro_fee != null ? p.pro_fee : 50000) + '</option><option value="setup">초기 셋업비 + 월 관리비</option></select></label>' +
-      '<div class="btnrow"><button class="btn ghost grow" type="button" data-act="close-sheet">취소</button><button class="btn primary grow" type="button" data-act="create-store">등록</button></div>');
+      '<div class="btnrow"><button class="btn ghost grow" type="button" data-act="close-sheet">취소</button><button class="btn primary grow" type="button" data-act="create-store">등록</button></div>', { t: 'storeAdd' });
   }
   async function actCreateStore() {
     var name = val('sa-name'), slug = val('sa-slug').toLowerCase().replace(/[^a-z0-9-]/g, '');
@@ -1502,7 +1678,7 @@
       '<label class="fld"><span>장르</span><select id="ca-genre"><option>7080</option><option>트로트</option><option>7080 록</option><option>7080 포크·발라드</option><option>팝송</option><option>찬송가</option></select></label></div>' +
       '<label class="fld"><span>곡명 *</span><input id="ca-title" type="text" placeholder="곡 제목"></label>' +
       '<label class="fld"><span>가수</span><input id="ca-artist" type="text" placeholder="가수 이름"></label>' +
-      '<div class="btnrow"><button class="btn ghost grow" type="button" data-act="close-sheet">취소</button><button class="btn primary grow" type="button" data-act="save-catalog-add">추가</button></div>');
+      '<div class="btnrow"><button class="btn ghost grow" type="button" data-act="close-sheet">취소</button><button class="btn primary grow" type="button" data-act="save-catalog-add">추가</button></div>', { t: 'catalogAdd' });
   }
   async function actSaveCatalogAdd() {
     var no = val('ca-no').replace(/[^0-9]/g, ''), title = val('ca-title'), artist = val('ca-artist'), genre = val('ca-genre') || '7080';
@@ -1536,7 +1712,7 @@
     if (from === 'done' && S.lastDone) { var ld = findReq(S.lastDone.id); if (ld) recent = ld; else recent = S.lastDone; }
     var table = base ? String(base.table_no) : '1';
     var nick = base ? (base.nickname || '손님') : '손님';
-    S.encoreDraft = { store_id: store.id, table: table, nickname: nick, song: null, query: '', field: 'title', kind: '0', results: null, loading: false, live: false, hasNext: false, page: 1, error: '', moreLoading: false, seq: 0, recent: recent ? { elf_no: recent.elf_no, title: recent.title, artist: recent.artist || '', table_no: base ? base.table_no : table, nickname: base ? base.nickname : nick } : null };
+    S.encoreDraft = { from: from || 'none', store_id: store.id, table: table, nickname: nick, song: null, query: '', field: 'title', kind: '0', results: null, loading: false, live: false, hasNext: false, page: 1, error: '', moreLoading: false, seq: 0, recent: recent ? { elf_no: recent.elf_no, title: recent.title, artist: recent.artist || '', table_no: base ? base.table_no : table, nickname: base ? base.nickname : nick } : null };
     drawEncoreSheet();
   }
   function drawEncoreSheet() {
@@ -1563,7 +1739,7 @@
       '<div class="fld-row"><label class="fld"><span>직접 입력 — 곡명</span><input id="enc-title" type="text" placeholder="ELF에 없는 곡"></label></div>' +
       '<div class="fld-row"><label class="fld"><span>가수</span><input id="enc-artist" type="text" placeholder="가수 (선택)"></label><label class="fld"><span>ELF 번호</span><input id="enc-elfno" type="text" inputmode="numeric" placeholder="선택"></label></div>' +
       '<div class="btnrow" style="margin-top:6px"><button type="button" class="btn encore xl" style="flex:1" data-act="encore-submit" data-where="now">🔥 지금 바로 무대로 (NOW)</button>' +
-      '<button type="button" class="btn primary xl" style="flex:1" data-act="encore-submit" data-where="next">⏭ 다음 1순위 (NEXT)</button></div>');
+      '<button type="button" class="btn primary xl" style="flex:1" data-act="encore-submit" data-where="next">⏭ 다음 1순위 (NEXT)</button></div>', { t: 'encore', from: d.from || 'none' });
     var q = $('encQ');
     if (q) {
       q.addEventListener('input', function () { d.query = q.value; encoreSearchNow(false); });
@@ -1804,6 +1980,7 @@
   async function handleAct(act, node, e) {
     var ds = node.dataset || {};
     switch (act) {
+      case 'nav-back': navBack(); return;
       case 'close-sheet': closeSheet(); return;
       case 'role-open': openRoleSheet(); return;
       case 'role-pick': pickRole(ds); return;
@@ -1814,8 +1991,8 @@
         if (ta && ta.act === 'encore-open') openEncoreSheet(ta.from || 'done');
         return;
       }
-      case 'tab': { S.tab = ds.tab; S.scrollReset = true; closeSheet(); render(); return; }
-      case 'logout': try { if (S.supa) await S.supa.auth.signOut(); } catch (er) { } S.profile = null; closeSheet(); render(); return;
+      case 'tab': { S.tab = ds.tab; S.scrollReset = true; closeSheet(true); NAV.pushNext = true; render(); return; }
+      case 'logout': try { if (S.supa) await S.supa.auth.signOut(); } catch (er) { } S.profile = null; closeSheet(true); S.guest = null; S.guestStore = null; render(); return;
       case 'supa-demo': try { localStorage.setItem(LS.FORCE_DEMO, '1'); } catch (er) { } location.href = baseUrl() + '?demo=1'; return;
       case 'login-submit': {
         var em = val('f-email'), pw = val('f-pass');
@@ -1898,8 +2075,9 @@
       case 'save-settings': await actSaveSettings(); return;
       /* 손님 */
       case 'guest-exit': {
-        S.view = 'app'; S.role = 'platform_owner'; S.storeId = null; S.tab = 'stores'; S.guest = null;
-        try { history.pushState(null, '', location.pathname); } catch (er) { }
+        if (NAV.on && NAV.depth > 0) { navBack(); return; } // 이전 화면이 있으면 그대로 뒤로
+        S.view = 'app'; S.role = 'platform_owner'; S.storeId = null; S.tab = 'stores'; S.guest = null; S.guestStore = null; S.sheetKey = null;
+        NAV.replaceNext = true; // QR로 바로 들어온 경우: 이 항목을 본사 화면으로 교체
         S.scrollReset = true; render(); return;
       }
       case 'g-field': S.guest.field = ds.field; S.guest.results = null; S.guest.loading = false; S.guest.live = false; render(); var gq = $('gQ'); if (gq) { gq.focus(); } guestSearchNow(false); return;
@@ -1907,7 +2085,7 @@
       case 'g-more': guestLoadMore(); return;
       case 'g-table': {
         S.guest.table = String(ds.table);
-        try { var u2 = new URL(location.href); u2.searchParams.set('table', S.guest.table); history.replaceState(null, '', u2.pathname + u2.search); } catch (er) { }
+        navReplaceCurrent(); // 같은 히스토리 항목의 주소(?table=…)만 교체
         S.scrollReset = false; render(); return;
       }
       case 'g-pick': {
@@ -1928,24 +2106,50 @@
     if (act === 'qr-print') { handleAct(act, node, e); return; }
     handleAct(act, node, e);
   });
+  /* 단축키: Esc = 열린 시트 닫기 / 이전 화면 · Ctrl+B = 이전 화면 (입력창 밖에서만)
+   * Alt+← 는 브라우저 기본 뒤로가기(popstate)에 그대로 맡깁니다. Backspace 는 삭제 키이므로 쓰지 않습니다. */
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { if ($('sheetRoot') && $('sheetRoot').innerHTML) closeSheet(); }
+    if (e.key === 'Escape') {
+      if (sheetOpenNow()) { e.preventDefault(); closeSheet(); return; }
+      if (navCanBack()) { e.preventDefault(); navBack(); return; }
+      return;
+    }
+    if (e.key && e.key.toLowerCase() === 'b' && e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (navIsEditing(e.target)) return;
+      if (!navCanBack()) return;
+      e.preventDefault(); navBack(); return;
+    }
     if (e.key === 'Enter' && S.mode === 'supa' && !S.profile && $('f-pass') && document.activeElement === $('f-pass')) { handleAct('login-submit', $('f-pass'), e); }
   });
-  window.addEventListener('popstate', function () {
+  window.addEventListener('popstate', function (e) {
+    var st = e.state;
+    if (st && st.__liveNav) {
+      if (st.boot !== NAV.bootId || !NAV.on) return;
+      NAV.depth = st.depth || 0; NAV.sig = st.sig || '';
+      NAV.stack.length = NAV.depth;
+      if (st.view) NAV.stack[NAV.depth] = { sig: NAV.sig, view: st.view };
+      if (NAV.ignorePop > 0) { NAV.ignorePop -= 1; navUpdateBackBtn(); return; }
+      if (st.view) navApplyView(st.view);
+      navUpdateBackBtn();
+      return;
+    }
+    // 상태 없는 옛 항목(직접 입력한 주소 등)은 주소를 기준으로 예전처럼 처리
     var hasStore = query('store') && query('mode') !== 'board';
     if (hasStore && S.view !== 'guest') {
       S.view = 'guest'; S.guestSlug = query('store'); S.guestTable = query('table') || '';
       S.guestStore = storeBySlug(S.guestSlug);
       S.guest = newGuestState(S.guestSlug, S.guestTable);
-      render(); startPoll();
+      S.sheetKey = null; S.scrollReset = true; render(); startPoll();
+      navResetBase();
     } else if (!hasStore && query('mode') !== 'board' && S.view === 'guest') {
-      S.view = 'app'; S.role = 'platform_owner'; S.storeId = null; S.tab = 'stores'; render();
+      S.view = 'app'; S.role = 'platform_owner'; S.storeId = null; S.tab = 'stores'; S.guest = null; S.guestStore = null;
+      S.sheetKey = null; S.scrollReset = true; render();
+      navResetBase();
     }
   });
 
   // 전역 노출 (QA·디버그 확인용, 비밀 없음)
-  window.Live7080 = { state: S, boot: boot, refreshDemo: refreshDemo, orderedWaiting: orderedWaiting, calcFee: calcFee, maxPending: maxPending, catalogCount: function () { return catalog().length; } };
+  window.Live7080 = { state: S, boot: boot, refreshDemo: refreshDemo, orderedWaiting: orderedWaiting, calcFee: calcFee, maxPending: maxPending, guestLimitOn: guestLimitOn, guestBlockReason: guestBlockReason, catalogCount: function () { return catalog().length; }, nav: function () { return { on: NAV.on, depth: NAV.depth, sig: NAV.sig, sheetKey: S.sheetKey }; } };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

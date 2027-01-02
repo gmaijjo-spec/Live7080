@@ -11,7 +11,7 @@
   6) 🔥 앵콜 즉시 추가 : NOW 테이블·닉네임 자동 입력 · 방금 곡 한 번 더 · 3곡 꽉 찬 테이블도 우회 등록 · 통계 포함
   7) 📺 무대 전광판  : ?mode=board&store=jones 1280×720 — NOW/NEXT/2~8번 리스트/순백색 QR/ENCORE 배지/실시간 동기화
   8) 테이블 정산     : 3곡 10,000원 프리셋 → 총 노래비·선불 차감·미수 자동 계산 → 전체 결제 완료
-  9) 손님 QR 신청    : 무로그인 · ELF 검색 신청 · 우리 테이블 대기 N/3곡 · 3곡 성공→4번째 차단→완료 후 재신청
+  9) 손님 QR 신청    : 무로그인 · ELF 검색 신청 · 체험(데모) 모드는 대기 제한 없이 자유 신청(‘신청 불가’ 없음) · 완료 후 재신청
  10) 일시 정지 차단  : 본사가 jones 일시 정지 → 손님 신청 버튼 비활성·안내 · 전광판 정지 안내 → 다시 활성
  11) 격리           : 사장님 이용료 화면에 다른 가게·본사 매출 없음
  12) 모바일 390px 가로 넘침 0 · 콘솔 에러 0 · 금지어 0 · 비밀키 0
@@ -238,17 +238,22 @@ def main():
         # 앵콜도 ELF 검색으로 등록 가능한지 확인 (NOW 옵션)
         page.click('#nowCard [data-act="encore-open"]')
         page.wait_for_selector('#encQ')
-        page.fill('#encQ', '어쩌다')
-        page.wait_for_timeout(350)
-        page.click('#encResults [data-act="enc-pick"]')
+        page.fill('#encQ', '어쩌다 마주친')
+        # 실시간 ELF-919(elf-search) 연결 시 관련도 순서가 샘플 1,553곡 검색과 달라질 수 있어,
+        # ‘어쩌다 마주친 그대’가 결과에 있으면 그 곡을, 없으면 첫 결과를 고른다.
+        page.wait_for_selector('#encResults [data-act="enc-pick"]', timeout=15000)
+        page.wait_for_timeout(450)
+        pick_idx = page.evaluate("() => { const rs = Array.from(document.querySelectorAll('#encResults [data-act=\"enc-pick\"]')); const i = rs.findIndex(b => b.innerText.includes('어쩌다 마주친 그대')); return i >= 0 ? i : 0; }")
+        picked_title = page.evaluate("(i) => { const rs = Array.from(document.querySelectorAll('#encResults [data-act=\"enc-pick\"]')); const b = rs[i]; if (!b) return ''; const t = b.querySelector('.res-title'); return (t ? t.innerText : b.innerText).trim(); }", pick_idx)
+        page.locator('#encResults [data-act="enc-pick"]').nth(pick_idx).click()
         page.wait_for_timeout(300)
-        rec('앵콜 시트 ELF-919 검색 → 곡 선택 카드', '어쩌다 마주친 그대' in txt(page, '.sheet'), txt(page, '.sheet')[-200:].replace('\n', ' | '))
+        rec('앵콜 시트 ELF-919 검색 → 곡 선택 카드', bool(picked_title) and picked_title in txt(page, '.sheet'), (picked_title, txt(page, '.sheet')[-160:].replace('\n', ' | ')))
         page.click('[data-act="encore-submit"][data-where="next"]')
         page.wait_for_timeout(500)
         enc_rows2 = [r for r in demo_state(page)['requests'] if r['store_id'] == 'jones' and r.get('is_encore') and r['status'] == 'waiting']
         rec('ELF 검색 앵콜 → 다음 1순위(NEXT) 등록', len(enc_rows2) == 2, len(enc_rows2))
-        # 방금 NEXT로 넣은 검색 앵콜(어쩌다)을 건너뛰기로 정리 → 방금 곡 한 번 더 앵콜이 NEXT로
-        skip_id = [r for r in enc_rows2 if '어쩌다' in r['title']][0]['id']
+        # 방금 NEXT로 넣은 검색 앵콜을 건너뛰기로 정리 → 방금 곡 한 번 더 앵콜이 NEXT로
+        skip_id = [r for r in enc_rows2 if r['title'] == picked_title][0]['id']
         page.click(f'#nextCard [data-act="queue-skip"][data-id="{skip_id}"]')
         page.wait_for_timeout(500)
         rec('검색 앵콜 건너뛰기 후 NEXT = 방금 곡 한 번 더 앵콜 (ENCORE)', 'ENCORE' in txt(page, '#nextCard') and '아침 이슬' in txt(page, '#nextCard'), txt(page, '#nextCard')[:120].replace('\n', ' | '))
@@ -334,7 +339,7 @@ def main():
         check_overflow(page, 'owner/qr')
 
         # ══════════ 12. 가창 집계 스크린샷 (합성 재료) ══════════
-        # ══════════ 13. 손님 QR 신청 · 3곡 제한 → 차단 → 완료 후 재신청 ══════════
+        # ══════════ 13. 손님 QR 신청 · 체험(데모) 모드 자유 신청(‘신청 불가’ 없음) → 완료 후 재신청 ══════════
         guest = ctx.new_page()
         hook(guest, 'guest')
         guest.goto(BASE + '?store=jones&table=3', wait_until='load')
@@ -342,7 +347,8 @@ def main():
         guest.wait_for_timeout(700)
         gt = guest.inner_text('body')
         rec('손님 화면 무로그인 진입 · 매장명·3번 테이블 표시', '존스뮤직라이브카페' in gt and '3번 테이블' in gt and '로그인' not in gt, gt[:120].replace('\n', ' | '))
-        rec('손님 화면: ELF-919 수록곡 1,554곡 · 우리 테이블 대기 0 / 3곡', '1,554곡' in gt and '0 / 3곡' in gt, (txt(guest, '#guestPendingBadge'), txt(guest, '#guestSearchCard')[:80].replace('\n', ' | ')))
+        rec('손님 화면: ELF-919 전곡(실시간 연결) · 우리 테이블 대기 0곡 · 체험(데모) 모드 안내', ('ELF-919 전곡' in gt or '1,554곡' in gt) and txt(guest, '#guestPendingBadge') == '0곡' and guest.locator('#demoFreeNotice').count() == 1 and '대기 제한 없이' in guest.inner_text('#demoFreeNotice'), (txt(guest, '#guestSearchCard').split('\n')[0][:40], txt(guest, '#guestPendingBadge'), guest.inner_text('#demoFreeNotice')[:70] if guest.locator('#demoFreeNotice').count() else ''))
+        rec('체험(데모) 모드 = 대기 제한 해제(guestLimitOn false) · 실서비스 기준 최대 3곡 유지', guest.evaluate("() => window.Live7080.guestLimitOn() === false && window.Live7080.maxPending(window.Live7080.state.stores.find(s => s.id === 'jones')) === 3"), guest.evaluate("() => [window.Live7080.guestLimitOn(), window.Live7080.maxPending(window.Live7080.state.stores.find(s => s.id === 'jones'))]"))
         rec('손님 화면: 오늘 우리 테이블·내가 부른 곡·대기 중 표시', all(x in gt for x in ['3번 테이블 오늘', '내가 오늘 부른 곡', '내가 대기 중']))
 
         def guest_request(term, nick='QA손님'):
@@ -355,26 +361,31 @@ def main():
             guest.wait_for_timeout(600)
 
         guest_request('가로수')
-        rec('손님 신청 1곡째 성공 → 우리 테이블 대기 1 / 3곡', '1 / 3곡' in txt(guest, '#guestPendingBadge'), txt(guest, '#guestPendingBadge'))
+        rec('손님 신청 1곡째 성공 → 우리 테이블 대기 1곡', txt(guest, '#guestPendingBadge') == '1곡', txt(guest, '#guestPendingBadge'))
         guest_request('어쩌다')
-        rec('손님 신청 2곡째 성공 → 2 / 3곡', '2 / 3곡' in txt(guest, '#guestPendingBadge'), txt(guest, '#guestPendingBadge'))
+        rec('손님 신청 2곡째 성공 → 2곡', txt(guest, '#guestPendingBadge') == '2곡', txt(guest, '#guestPendingBadge'))
         guest_request('사랑했어요')
-        rec('손님 신청 3곡째 성공 → 3 / 3곡', '3 / 3곡' in txt(guest, '#guestPendingBadge'), txt(guest, '#guestPendingBadge'))
-        rec('3곡 꽉 차면 차단 안내 문구 표시', guest.locator('#limitFullNotice').count() == 1 and '한 테이블당 최대 3곡까지 대기할 수 있어요' in guest.inner_text('#limitFullNotice') and '한 곡 부르신 뒤 다시 신청해 주세요!' in guest.inner_text('#limitFullNotice'), guest.inner_text('#limitFullNotice') if guest.locator('#limitFullNotice').count() else '')
+        rec('손님 신청 3곡째 성공 → 3곡', txt(guest, '#guestPendingBadge') == '3곡', txt(guest, '#guestPendingBadge'))
+        rec('3곡을 채워도 체험 모드에서는 차단 안내 없이 자유 신청 안내', guest.locator('#limitFullNotice').count() == 0 and guest.locator('#demoFreeNotice').count() == 1 and '3곡' in guest.inner_text('#demoFreeNotice'), guest.inner_text('#demoFreeNotice')[:80].replace('\n', ' | ') if guest.locator('#demoFreeNotice').count() else '')
         guest.fill('#gQ', '개똥벌레')
-        guest.wait_for_timeout(350)
-        res_disabled = guest.evaluate("() => Array.from(document.querySelectorAll('#gResults .res')).every(b => b.disabled)")
-        rec('4번째 신청 버튼 비활성 (검색 결과·직접 입력 모두)', res_disabled and guest.locator('#gDirectBtn').is_disabled(), (guest.locator('#gResults .res').count(), res_disabled, guest.locator('#gDirectBtn').is_disabled()))
+        guest.wait_for_selector('#gResults .res', timeout=15000)
+        guest.wait_for_timeout(250)
+        res_count = guest.locator('#gResults .res').count()
+        res_disabled = guest.evaluate("() => Array.from(document.querySelectorAll('#gResults .res')).some(b => b.disabled)")
+        res_text = guest.inner_text('#gResults')
+        rec('3곡 이후에도 검색 결과는 ‘신청 불가’ 없이 모두 신청 가능 (버튼 활성 · 직접 입력 활성)', res_count > 0 and not res_disabled and '신청 불가' not in res_text and guest.locator('#gDirectBtn').is_enabled(), (res_count, res_disabled, '신청 불가' in res_text, guest.locator('#gDirectBtn').is_enabled()))
+        guest_request('개똥벌레')
+        rec('4번째 곡도 신청 성공 → 우리 테이블 대기 4곡 (데모 자유 신청)', txt(guest, '#guestPendingBadge') == '4곡', txt(guest, '#guestPendingBadge'))
         st_g = demo_state(guest)
         g_pending = len([r for r in st_g['requests'] if r['store_id'] == 'jones' and str(r['table_no']) == '3' and r['status'] in ('waiting', 'singing')])
-        rec('4번째 신청 차단 확인 (대기 여전히 3곡)', g_pending == 3, g_pending)
+        rec('전산 확인: 3번 테이블 대기 4곡 저장됨 (제한으로 막히지 않음)', g_pending == 4, g_pending)
         guest.fill('#gQ', '가로수')
-        guest.wait_for_timeout(350)
+        guest.wait_for_timeout(450)
         check_overflow(guest, 'guest')
         full_shot(guest, SHOTS / 'guest_qr_apply.png')
         rec('스크린샷 guest_qr_apply.png 저장', (SHOTS / 'guest_qr_apply.png').exists() and (SHOTS / 'guest_qr_apply.png').stat().st_size > 10000)
 
-        # 1곡 완료 처리 → 즉시 1칸 풀림 → 재신청 가능
+        # 1곡 완료 처리 → 대기 4곡 → 3곡 → 재신청 가능
         tab(page, 'master')
         st_x = demo_state(page)
         t3_first = sorted([r for r in st_x['requests'] if r['store_id'] == 'jones' and str(r['table_no']) == '3' and r['status'] == 'waiting'], key=lambda r: r['sort_no'])[0]
@@ -396,18 +407,19 @@ def main():
         page.click('[data-act="done-next"]')
         page.wait_for_timeout(700)
         guest.wait_for_timeout(1600)
-        rec('가창 완료 → 손님 화면 대기 2 / 3곡 · 차단 안내 해제', '2 / 3곡' in txt(guest, '#guestPendingBadge') and guest.locator('#limitFullNotice').count() == 0, txt(guest, '#guestPendingBadge'))
+        rec('가창 완료 → 손님 화면 대기 3곡 (4→3) · 차단 없음', txt(guest, '#guestPendingBadge') == '3곡' and guest.locator('#limitFullNotice').count() == 0, txt(guest, '#guestPendingBadge'))
         # 내가 오늘 부른 곡 1곡 반영
         rec('손님 화면 "내가 오늘 부른 곡" 1곡 자동 반영', '내가 오늘 부른 곡' in guest.inner_text('body') and guest.evaluate("() => { const st = Array.from(document.querySelectorAll('#guestLive .stat')).find(x => x.innerText.includes('내가 오늘 부른 곡')); return st ? st.innerText.replace(/\\s+/g, ' ') : ''; }") .endswith('1곡'), guest.evaluate("() => { const st = Array.from(document.querySelectorAll('#guestLive .stat')).find(x => x.innerText.includes('내가 오늘 부른 곡')); return st ? st.innerText.replace(/\\s+/g, ' ') : ''; }"))
         guest.fill('#gQ', '개똥벌레')
-        guest.wait_for_timeout(350)
-        rec('1곡 완료 후 검색 결과 신청 버튼 다시 활성화', guest.evaluate("() => Array.from(document.querySelectorAll('#gResults .res')).length > 0 && Array.from(document.querySelectorAll('#gResults .res')).every(b => !b.disabled)"))
+        guest.wait_for_selector('#gResults .res', timeout=15000)
+        guest.wait_for_timeout(250)
+        rec('완료 후 검색 결과 신청 버튼 활성화 (신청 불가 없음)', guest.evaluate("() => Array.from(document.querySelectorAll('#gResults .res')).length > 0 && Array.from(document.querySelectorAll('#gResults .res')).every(b => !b.disabled)") and '신청 불가' not in guest.inner_text('#gResults'))
         guest.click('#gResults .res')
         guest.wait_for_selector('#gSubmitBtn')
         guest.fill('#g-nick', 'QA손님')
         guest.click('#gSubmitBtn')
         guest.wait_for_timeout(650)
-        rec('완료 후 재신청 성공 → 다시 3 / 3곡', '3 / 3곡' in txt(guest, '#guestPendingBadge'), txt(guest, '#guestPendingBadge'))
+        rec('완료 후 재신청 성공 → 다시 4곡', txt(guest, '#guestPendingBadge') == '4곡', txt(guest, '#guestPendingBadge'))
 
         # ══════════ 14. 본사 일시 정지 → 손님 신청 차단 · 전광판 정지 → 재활성 ══════════
         pick_role(page, 'platform_owner', '')
@@ -419,7 +431,8 @@ def main():
         guest.wait_for_timeout(600)
         rec('일시 정지 매장 손님 화면: 친절 안내 + 신청 버튼 비활성', guest.locator('#pausedNotice').count() == 1 and '지금은 노래 신청을 받을 수 없어요' in guest.inner_text('#pausedNotice') and guest.locator('#gDirectBtn').is_disabled(), guest.inner_text('#pausedNotice')[:120].replace('\n', ' | ') if guest.locator('#pausedNotice').count() else '')
         guest.fill('#gQ', '가로수')
-        guest.wait_for_timeout(350)
+        guest.wait_for_selector('#gResults .res', timeout=15000)
+        guest.wait_for_timeout(250)
         rec('일시 정지 중 검색 결과 신청 버튼 모두 비활성', guest.locator('#gResults .res').count() > 0 and guest.evaluate("() => Array.from(document.querySelectorAll('#gResults .res')).every(b => b.disabled)"))
         board.wait_for_timeout(1600)
         rec('전광판: 일시 정지 매장 안내 오버레이', board.locator('.b-paused').count() == 1 and '일시 정지된 매장' in board.inner_text('.b-paused'), board.inner_text('.b-paused')[:80].replace('\n', ' | ') if board.locator('.b-paused').count() else '')
@@ -429,7 +442,7 @@ def main():
         rec('본사 [▶ 다시 활성] → 영업 중 복귀 · 월 예상 매출 복구', '영업 중' in txt(page, '[data-store-card="jones"]') and txt(page, '#monthlyTotal').replace(' ', '') == '80,000원', (txt(page, '[data-store-card="jones"]')[:60].replace('\n', ' | '), txt(page, '#monthlyTotal')))
         guest.reload(wait_until='load')
         guest.wait_for_timeout(700)
-        rec('재활성 후 손님 화면 정상 복귀 (정지 안내 사라짐)', guest.locator('#pausedNotice').count() == 0 and '일시 정지' not in guest.inner_text('body') and '3 / 3곡' in guest.inner_text('body'), guest.inner_text('#guestLimitBar')[:80].replace('\n', ' | ') if guest.locator('#guestLimitBar').count() else '')
+        rec('재활성 후 손님 화면 정상 복귀 (정지 안내 사라짐 · 대기 4곡 유지)', guest.locator('#pausedNotice').count() == 0 and '일시 정지' not in guest.inner_text('body') and txt(guest, '#guestPendingBadge') == '4곡', (txt(guest, '#guestPendingBadge'), guest.locator('#pausedNotice').count()))
         board.wait_for_timeout(1600)
         rec('전광판 정지 오버레이 해제', board.locator('.b-paused').count() == 0)
 

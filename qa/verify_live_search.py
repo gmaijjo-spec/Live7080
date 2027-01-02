@@ -6,7 +6,7 @@ elf-search Edge Function 은 아직 Supabase 대시보드에 배포되기 전이
 같은 응답 모양({ ok, query, key, kind, page, count, has_next, songs })을 돌려주는
 **모의 Edge Function** 을 로컬에서 띄운다. 모의 함수는 실제 ELF-919 응답 HTML(qa/fixtures)을
 index.ts 와 같은 규칙으로 파싱해 돌려주고, config.js 의 elfSearchUrl 만 모의 주소로 바꿔 끼운다.
-(사이트 소스는 손대지 않는다 — 라이브 config.js 는 elfSearchUrl 이 빈 값 그대로)
+(사이트 소스는 손대지 않는다 — config.js 는 요청 시점에만 모의 주소로 바꿔 끼운다)
 
 검증 항목
   A. 손님 QR 실시간 검색: 배지 '실시간 ELF-919 전곡 연결됨', '멈추지 말아요' → 75964 김목경 · 8313 무당 · 13819 이현우
@@ -201,8 +201,9 @@ def hits(q=None, path=None, page=None):
 
 def live_config(url):
     cfg = (ROOT / 'config.js').read_text(encoding='utf-8')
-    assert "elfSearchUrl: ''" in cfg, 'config.js 에 elfSearchUrl 빈 값이 없음'
-    return cfg.replace("elfSearchUrl: ''", f"elfSearchUrl: '{url}'")
+    out, n = re.subn(r"elfSearchUrl:\s*'[^']*'", f"elfSearchUrl: '{url}'", cfg)
+    assert n == 1, 'config.js 에 elfSearchUrl 항목이 하나 있어야 함'
+    return out
 
 
 def full_shot(page, path):
@@ -230,9 +231,9 @@ def main():
             pg0.goto(BASE + '?store=jones&table=3', wait_until='load')
             pg0.wait_for_selector('#gQ', timeout=10000)
             pg0.wait_for_timeout(400)
-            rec("라이브 config.js 원본: elfSearchUrl '' (샘플 모드 유지)", pg0.evaluate("() => window.LIVE7080_CONFIG.elfSearchUrl === ''") and pg0.inner_text('#gElfMode').strip() == '샘플 1,553곡 모드', pg0.inner_text('#gElfMode'))
+            rec("라이브 config.js 원본: 실제 elf-search 주소 연결 → '실시간 ELF-919 전곡 연결됨' 배지", '/functions/v1/elf-search' in pg0.evaluate("() => window.LIVE7080_CONFIG.elfSearchUrl || ''") and pg0.inner_text('#gElfMode').strip() == '실시간 ELF-919 전곡 연결됨', pg0.inner_text('#gElfMode'))
             srv_cfg = ctx0.request.get(BASE + 'config.js').text()
-            rec('서빙되는 config.js 도 빈 값 그대로(소스 미변경)', "elfSearchUrl: ''" in srv_cfg)
+            rec('서빙되는 config.js 원본: elf-search 주소 포함', '/functions/v1/elf-search' in srv_cfg)
             ctx0.close()
 
             # ── A. 손님 QR 실시간 검색 ──────────────────────────────────
@@ -288,7 +289,7 @@ def main():
             page.fill('#g-nick', '첫잔')
             page.click('#gSubmitBtn')
             page.wait_for_timeout(700)
-            rec("신청 완료 → 우리 테이블 대기 '1 / 3곡'", '1 / 3곡' in page.inner_text('#guestPendingBadge'), page.inner_text('#guestPendingBadge'))
+            rec("신청 완료 → 우리 테이블 대기 '1곡' (체험 모드)", page.inner_text('#guestPendingBadge').strip() == '1곡', page.inner_text('#guestPendingBadge'))
             st = page.evaluate("() => JSON.parse(localStorage.getItem('live7080_demo_v1') || 'null')")
             mine = [r for r in (st or {}).get('requests', []) if r.get('elf_no') == '13819' and r.get('table_no') == '3']
             rec('데모 저장소에 신청곡 기록 (13819 멈추지 말아요 · 이현우 · 3번 테이블 · waiting)',
