@@ -1,0 +1,86 @@
+{
+  "url": "https://gmaijjo-spec.github.io/Live7080/",
+  "tested_at": "2027-01-02T16:29:16+09:00",
+  "total": 15,
+  "pass": 15,
+  "fail": 0,
+  "failed": [],
+  "results": [
+    {
+      "step": "라이브 HTTP 200 · 자동 체험(데모) 모드",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "step": "첫 화면(본사 협력사): [← 이전] 숨김 · depth 0",
+      "pass": true,
+      "detail": "(True, 'stores', 0)"
+    },
+    {
+      "step": "탭 정산·요금 → [← 이전] 표시 · 터치 영역 44px 이상",
+      "pass": true,
+      "detail": "{'x': 16, 'y': 77.875, 'width': 66.546875, 'height': 44}"
+    },
+    {
+      "step": "수동 곡 추가 모달 열림 (depth 3)",
+      "pass": true,
+      "detail": "(1, 3)"
+    },
+    {
+      "step": "page.go_back() → 모달만 먼저 닫힘 (ELF 곡DB 탭 유지)",
+      "pass": true,
+      "detail": "(0, 'catalog', 2)"
+    },
+    {
+      "step": "[← 이전] ×2 → 첫 화면(협력사) 복귀 · 버튼 숨김",
+      "pass": true,
+      "detail": "('stores', True, 0)"
+    },
+    {
+      "step": "역할 바꾸기 시트 열림",
+      "pass": true,
+      "detail": "(1, 1)"
+    },
+    {
+      "step": "손님 화면 선택 → ?store=jones&table=3 주소 · [← 이전] 표시",
+      "pass": true,
+      "detail": "('?store=jones&table=3', False)"
+    },
+    {
+      "step": "체험(데모) 손님 화면: 대기 0곡 · “대기 제한 없이” 안내",
+      "pass": true,
+      "detail": "('0곡', '🧪 체험(데모) 모드에서는 대기 제한 없이 곡을 마음껏 신청해 볼 수 있어요. 실서비스에서는 테이블당 3곡이')"
+    },
+    {
+      "step": "실시간 ELF-919 검색 결과에 ‘신청 불가’ 없음 · 버튼 모두 활성",
+      "pass": true,
+      "detail": "(7, False, False)"
+    },
+    {
+      "step": "곡 선택 → 노래 신청 시트 열림",
+      "pass": true,
+      "detail": "🎤 노래 신청\n✕"
+    },
+    {
+      "step": "체험(데모) 손님 신청 성공 → 우리 테이블 대기 1곡",
+      "pass": true,
+      "detail": "(0, '1곡')"
+    },
+    {
+      "step": "신청 시트에서 뒤로가기 → 시트만 닫힘 (손님 화면·주소 유지)",
+      "pass": true,
+      "detail": "(0, '?store=jones&table=3')"
+    },
+    {
+      "step": "[← 이전] → 본사 관리자 화면 복귀 (주소 ?store 제거)",
+      "pass": true,
+      "detail": "('본사 관리자', '', 'stores')"
+    },
+    {
+      "step": "콘솔 JS 오류 0 · pageerror 0",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "js_errors": []
+}

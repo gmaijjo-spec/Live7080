@@ -42,7 +42,7 @@
     {
       "name": "결과 머리말 '실시간 ELF-919 · 한국 · 3곡'",
       "ok": true,
-      "detail": "실시간 ELF-919 · 한국 · 3곡 · 곡을 누르면 신청서가 열려요"
+      "detail": "실시간 ELF-919 · 한국 · 3곡 · 체험(데모) 모드 · 대기 제한 없이 곡을 누르면 신청서가 열려요"
     },
     {
       "name": "Supabase elf-search 실제 호출 HTTP 200",
@@ -62,7 +62,7 @@
     {
       "name": "스크린샷 live_elf_realtime.png 저장 (>10KB)",
       "ok": true,
-      "detail": 262932
+      "detail": 291870
     },
     {
       "name": "콘솔 JS 오류 0건",

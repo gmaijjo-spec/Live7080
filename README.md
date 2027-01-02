@@ -145,6 +145,7 @@ python3 qa/qa_live7080.py        # 결과: qa/qa_live7080_results.json (102건)
 python3 qa/qa_back_nav.py        # 뒤로가기 내비게이션 전용 (자체 서버 8905 포트 · 40건)
 python3 qa/verify_elf_parser.py  # elf-search 파싱 ↔ 실제 ELF HTML 대조 (28건)
 python3 qa/verify_live_search.py # 실시간 검색 연동 브라우저 검증 (모의 함수 · 자체 서버 8901 포트)
+python3 qa/qa_live_back_nav.py   # 라이브 GitHub Pages 뒤로가기 + 체험(데모) 자유 신청 스모크 (15건)
 ```
 
 검사 범위: 본사 관리자 / 사장님·마스터 / 손님 QR / 공평 순번 / 가창 집계 / 노래비 정산(3곡 10,000원) / 앵콜 우회 / 전광판 NOW·NEXT·2~8번·순백색 QR·실시간 동기화·ENCORE / 체험(데모) 모드 자유 신청(3곡 이후에도 ‘신청 불가’ 없음 · 실서비스 3곡 제한 유지) / 일시 정지 차단 / 모바일 390px 넘침 0 / 콘솔 에러 0 / 금지어·비밀키 0.
